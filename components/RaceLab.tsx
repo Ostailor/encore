@@ -24,6 +24,8 @@ import {
   type Proof,
   type Frame,
 } from "@/lib/lab";
+import { TourGuide } from "./TourGuide";
+import { tourEvent } from "@/lib/tour";
 import { session } from "@/lib/api";
 import benchmark from "@/docs/load.json";
 import s from "./RaceLab.module.css";
@@ -212,7 +214,7 @@ function Arena({
   );
 }
 
-export default function RaceLab() {
+export default function RaceLab({ guided = false }: { guided?: boolean }) {
   const [kind, setKind] = useState<Scenario>("hot");
   const [buyers, setBuyers] = useState(1000);
   const [outcomes, setOutcomes] = useState<Outcome[]>([]);
@@ -275,6 +277,7 @@ export default function RaceLab() {
     );
     setProof(trace.proof);
     setRecorded(true);
+    if (guided) tourEvent("recording");
     setProgress(0);
     setPlaying(true);
   }
@@ -311,6 +314,7 @@ export default function RaceLab() {
           if (msg.proof) {
             complete = true;
             setProof(msg.proof);
+            if (guided && msg.proof.verified) tourEvent("race");
           }
         }
       }
@@ -349,260 +353,300 @@ export default function RaceLab() {
     setTimeout(() => URL.revokeObjectURL(url), 3000);
   }
   return (
-    <main className={"wrap " + s.lab}>
-      <div className={s.top}>
-        <div>
-          <div className={s.kicker}>
-            <Activity size={15} />
-            Concurrency lab
+    <>
+      {guided && (
+        <TourGuide
+          done={!!proof?.verified}
+          hint={
+            busy
+              ? "Each dot is a buyer. Orange means a blocked conflict and green means a completed purchase."
+              : recorded
+                ? "This is a recorded trace. Scrub through the replay or choose Next to try the waiting room."
+                : proof?.verified
+                  ? proof.tickets +
+                    " " +
+                    (proof.tickets === 1 ? "ticket" : "tickets") +
+                    ", " +
+                    proof.duplicates +
+                    " duplicates. Replay the race or choose Next to join the waiting room."
+                  : kind === "hot"
+                    ? "Select “Run live race” to see " +
+                      number(buyers) +
+                      " buyers compete for the last seat."
+                    : kind === "overlap"
+                      ? "Run the race. Each pair of seats must sell together or both stay available."
+                      : "Run the race to see if 96 seats can sell out without a single double booking."
+          }
+        />
+      )}
+      <main className={"wrap " + s.lab + (guided ? " " + s.guided : "")}>
+        <div className={s.top}>
+          <div>
+            <div className={s.kicker}>
+              <Activity size={15} />
+              Concurrency lab
+            </div>
+            <h1>Race for tickets</h1>
           </div>
-          <h1>Race for tickets</h1>
+          <a
+            href="https://github.com/Ostailor/encore/blob/main/docs/load.md"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Benchmark report <ArrowUpRight size={16} />
+          </a>
         </div>
-        <a
-          href="https://github.com/Ostailor/encore/blob/main/docs/load.md"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Benchmark report <ArrowUpRight size={16} />
-        </a>
-      </div>
-      <div ref={panel} className={s.instrument}>
-        <div className={s.display}>
-          <div className={s.badges}>
-            <span className={s.status} data-live={busy || playing}>
-              <i />
-              {busy
-                ? "Running"
-                : playing
-                  ? "Replay"
-                  : proof
-                    ? progress < 1
-                      ? "Paused"
-                      : "Complete"
-                    : "Standby"}
-            </span>
-            <span>
-              <Database size={14} />
-              {recorded ? "Recorded PostgreSQL run" : "PostgreSQL"}
-            </span>
-          </div>
-          <Arena
-            buyers={buyers}
-            results={data}
-            live={busy || playing || progress < 1}
-            done={finished}
-          />
-          <div className={s.legend}>
-            {[
-              ["pending", "Waiting", buyers - data.length],
-              ["conflict", "Blocked", conflicts],
-              ["won", "Purchased", wins.length],
-            ].map(([id, title, count]) => (
-              <span key={id}>
-                <i className={s[id]} />
-                {title} <b>{number(Number(count))}</b>
+        <div ref={panel} className={s.instrument}>
+          <div className={s.display}>
+            <div className={s.badges}>
+              <span className={s.status} data-live={busy || playing}>
+                <i />
+                {busy
+                  ? "Running"
+                  : playing
+                    ? "Replay"
+                    : proof
+                      ? progress < 1
+                        ? "Paused"
+                        : "Complete"
+                      : "Standby"}
               </span>
-            ))}
+              <span>
+                <Database size={14} />
+                {recorded ? "Recorded PostgreSQL run" : "PostgreSQL"}
+              </span>
+            </div>
+            <Arena
+              buyers={buyers}
+              results={data}
+              live={busy || playing || progress < 1}
+              done={finished}
+            />
+            <div className={s.legend}>
+              {[
+                ["pending", "Waiting", buyers - data.length],
+                ["conflict", "Blocked", conflicts],
+                ["won", "Purchased", wins.length],
+              ].map(([id, title, count]) => (
+                <span key={id}>
+                  <i className={s[id]} />
+                  {title} <b>{number(Number(count))}</b>
+                </span>
+              ))}
+            </div>
           </div>
-        </div>
-        <div className={s.controls}>
-          <h2>Choose a scenario</h2>
-          <div className={s.scenarios}>
-            {(Object.keys(scenarios) as Scenario[]).map((id, i) => {
-              const Icon = [Ticket, Layers3, Users][i];
-              return (
+          <div className={s.controls}>
+            <h2>Choose a scenario</h2>
+            <div className={s.scenarios}>
+              {(Object.keys(scenarios) as Scenario[]).map((id, i) => {
+                const Icon = [Ticket, Layers3, Users][i];
+                return (
+                  <button
+                    key={id}
+                    onClick={() => {
+                      reset();
+                      setKind(id);
+                    }}
+                    disabled={busy}
+                    aria-pressed={kind === id}
+                  >
+                    <Icon size={20} />
+                    {scenarios[id].name}
+                  </button>
+                );
+              })}
+            </div>
+            <p>{scenario.description}</p>
+            <h2>Concurrent buyers</h2>
+            <div className={s.count}>
+              {[100, 500, 1000].map((v) => (
                 <button
-                  key={id}
+                  key={v}
+                  aria-pressed={buyers === v}
                   onClick={() => {
                     reset();
-                    setKind(id);
+                    setBuyers(v);
                   }}
                   disabled={busy}
-                  aria-pressed={kind === id}
                 >
-                  <Icon size={20} />
-                  {scenarios[id].name}
+                  {number(v)}
                 </button>
-              );
-            })}
-          </div>
-          <p>{scenario.description}</p>
-          <h2>Concurrent buyers</h2>
-          <div className={s.count}>
-            {[100, 500, 1000].map((v) => (
-              <button
-                key={v}
-                aria-pressed={buyers === v}
-                onClick={() => {
-                  reset();
-                  setBuyers(v);
-                }}
-                disabled={busy}
-              >
-                {number(v)}
+              ))}
+            </div>
+            <div className={s.runActions}>
+              <button className={s.launch} onClick={start} disabled={busy}>
+                {busy ? (
+                  <LoaderCircle className={s.spin} />
+                ) : (
+                  <Zap size={18} fill="currentColor" />
+                )}
+                {busy ? "Racing…" : proof ? "Run again" : "Run live race"}
               </button>
-            ))}
-          </div>
-          <div className={s.runActions}>
-            <button className={s.launch} onClick={start} disabled={busy}>
-              {busy ? (
-                <LoaderCircle className={s.spin} />
-              ) : (
-                <Zap size={18} fill="currentColor" />
+              {proof && (
+                <button onClick={replay}>
+                  {playing ? <Pause size={16} /> : <RotateCcw size={16} />}
+                  {playing ? "Pause" : "Replay"}
+                </button>
               )}
-              {busy ? "Racing…" : proof ? "Run again" : "Run live race"}
-            </button>
-            {proof && (
-              <button onClick={replay}>
-                {playing ? <Pause size={16} /> : <RotateCcw size={16} />}
-                {playing ? "Pause" : "Replay"}
-              </button>
+            </div>
+            {recorded && (
+              <p className={s.caption} role="status">
+                Live capacity is unavailable. Replaying a recorded local
+                database run with these settings.
+              </p>
+            )}
+            {error ? (
+              <p role="alert" className={s.error}>
+                {error}
+              </p>
+            ) : proof ? (
+              <div className={s.proof} data-pass={proof.verified} role="status">
+                {proof.verified ? (
+                  <Check size={20} />
+                ) : (
+                  <CircleAlert size={20} />
+                )}
+                <div>
+                  <strong>
+                    {proof.verified ? "Inventory verified" : "Audit failed"}
+                  </strong>
+                  <span>
+                    {proof.tickets} {proof.tickets === 1 ? "ticket" : "tickets"}{" "}
+                    · {proof.duplicates} duplicates · {proof.partial} partial
+                    orders
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <p className={s.caption}>
+                Each dot represents a buyer. The server runs real reservations
+                and issues test tickets for a temporary event. No payments or
+                catalog changes.
+              </p>
             )}
           </div>
-          {recorded && (
-            <p className={s.caption} role="status">
-              Live capacity is unavailable. Replaying a recorded local database
-              run with these settings.
-            </p>
-          )}
-          {error ? (
-            <p role="alert" className={s.error}>
-              {error}
-            </p>
-          ) : proof ? (
-            <div className={s.proof} data-pass={proof.verified} role="status">
-              {proof.verified ? <Check size={20} /> : <CircleAlert size={20} />}
-              <div>
-                <strong>
-                  {proof.verified ? "Inventory verified" : "Audit failed"}
-                </strong>
-                <span>
-                  {proof.tickets} {proof.tickets === 1 ? "ticket" : "tickets"} ·{" "}
-                  {proof.duplicates} duplicates · {proof.partial} partial orders
-                </span>
-              </div>
-            </div>
-          ) : (
-            <p className={s.caption}>
-              Each dot represents a buyer. The server runs real reservations and
-              issues test tickets for a temporary event. No payments or catalog
-              changes.
-            </p>
-          )}
         </div>
-      </div>
-      {!!proof && (
-        <section className={s.trace}>
-          <div className={s.traceTitle}>
-            <h2>Race replay</h2>
-            <button onClick={save}>
-              <Download size={16} />
-              Export trace
-            </button>
-          </div>
-          <div className={s.metrics}>
-            {[
-              ["Total time", ms(proof.elapsed)],
-              ["Median", ms(percentile(0.5))],
-              ["95th percentile", ms(percentile(0.95))],
-              [
-                "Throughput",
-                number(Math.round((buyers * 1000) / proof.elapsed)) + " /s",
-              ],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <small>{label}</small>
-                <b>{value}</b>
-              </div>
-            ))}
-          </div>
-          <div className={s.scrub}>
-            <button
-              aria-label={playing ? "Pause replay" : "Play replay"}
-              onClick={replay}
-            >
-              {playing ? <Pause /> : progress === 1 ? <RotateCcw /> : <Play />}
-            </button>
-            <div className={s.bars}>
-              {buckets.map((v, i) => (
-                <div
-                  key={i}
-                  style={{
-                    height: Math.max(6, (v / max) * 100) + "%",
-                    background: i / 48 < progress ? "#ff6940" : "#3b3b41",
+        {!!proof && (
+          <section className={s.trace}>
+            <div className={s.traceTitle}>
+              <h2>Race replay</h2>
+              <button onClick={save}>
+                <Download size={16} />
+                Export trace
+              </button>
+            </div>
+            <div className={s.metrics}>
+              {[
+                ["Total time", ms(proof.elapsed)],
+                ["Median", ms(percentile(0.5))],
+                ["95th percentile", ms(percentile(0.95))],
+                [
+                  "Throughput",
+                  number(Math.round((buyers * 1000) / proof.elapsed)) + " /s",
+                ],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <small>{label}</small>
+                  <b>{value}</b>
+                </div>
+              ))}
+            </div>
+            <div className={s.scrub}>
+              <button
+                aria-label={playing ? "Pause replay" : "Play replay"}
+                onClick={replay}
+              >
+                {playing ? (
+                  <Pause />
+                ) : progress === 1 ? (
+                  <RotateCcw />
+                ) : (
+                  <Play />
+                )}
+              </button>
+              <div className={s.bars}>
+                {buckets.map((v, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      height: Math.max(6, (v / max) * 100) + "%",
+                      background: i / 48 < progress ? "#ff6940" : "#3b3b41",
+                    }}
+                  />
+                ))}
+                <input
+                  type="range"
+                  min={0}
+                  max={1000}
+                  aria-label="Replay position"
+                  value={Math.round(progress * 1000)}
+                  onChange={(e) => {
+                    setPlaying(false);
+                    setProgress(+e.target.value / 1000);
                   }}
                 />
-              ))}
-              <input
-                type="range"
-                min={0}
-                max={1000}
-                aria-label="Replay position"
-                value={Math.round(progress * 1000)}
-                onChange={(e) => {
-                  setPlaying(false);
-                  setProgress(+e.target.value / 1000);
-                }}
-              />
+              </div>
+              <span>{ms(progress * duration)}</span>
             </div>
-            <span>{ms(progress * duration)}</span>
+            <p>
+              Drag through the measured completion times. {proof.pool} database
+              connections shared by {number(buyers)} buyer tasks.{" "}
+              {wins.length > 0 && (
+                <>
+                  First purchase by buyer #{wins[0].buyer} at {ms(wins[0].ms)}{" "}
+                  for {wins[0].seats.join(" + ")}.
+                </>
+              )}
+            </p>
+          </section>
+        )}
+        <section className={s.report}>
+          <h2>
+            <Gauge size={20} /> HTTP benchmark
+          </h2>
+          <p>
+            Recorded separately against a production build with 1,000
+            independent HTTP sessions per scenario. Includes reservation and
+            demo checkout.
+          </p>
+          <div className={s.table}>
+            <table>
+              <thead>
+                <tr>
+                  {[
+                    "Scenario",
+                    "Orders",
+                    "Conflicts",
+                    "Tickets",
+                    "Duplicates",
+                    "p95",
+                  ].map((v) => (
+                    <th key={v}>{v}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {baseline.map((row) => (
+                  <tr key={row.kind}>
+                    <td>{scenarios[row.kind as Scenario].name}</td>
+                    <td>{row.winners}</td>
+                    <td>{row.conflicts}</td>
+                    <td>{row.tickets}</td>
+                    <td>{row.duplicates}</td>
+                    <td>{ms(row.p95Ms)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
           <p>
-            Drag through the measured completion times. {proof.pool} database
-            connections shared by {number(buyers)} buyer tasks.{" "}
-            {wins.length > 0 && (
-              <>
-                First purchase by buyer #{wins[0].buyer} at {ms(wins[0].ms)} for{" "}
-                {wins[0].seats.join(" + ")}.
-              </>
-            )}
+            HTTP tests use a 288-seat venue. Interactive runs use smaller
+            temporary layouts and execute directly through the inventory
+            service.
           </p>
+          <Comparison />
         </section>
-      )}
-      <section className={s.report}>
-        <h2>
-          <Gauge size={20} /> HTTP benchmark
-        </h2>
-        <p>
-          Recorded separately against a production build with 1,000 independent
-          HTTP sessions per scenario. Includes reservation and demo checkout.
-        </p>
-        <div className={s.table}>
-          <table>
-            <thead>
-              <tr>
-                {[
-                  "Scenario",
-                  "Orders",
-                  "Conflicts",
-                  "Tickets",
-                  "Duplicates",
-                  "p95",
-                ].map((v) => (
-                  <th key={v}>{v}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {baseline.map((row) => (
-                <tr key={row.kind}>
-                  <td>{scenarios[row.kind as Scenario].name}</td>
-                  <td>{row.winners}</td>
-                  <td>{row.conflicts}</td>
-                  <td>{row.tickets}</td>
-                  <td>{row.duplicates}</td>
-                  <td>{ms(row.p95Ms)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p>
-          HTTP tests use a 288-seat venue. Interactive runs use smaller
-          temporary layouts and execute directly through the inventory service.
-        </p>
-        <Comparison />
-      </section>
-    </main>
+      </main>
+    </>
   );
 }

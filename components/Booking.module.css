@@ -1338,3 +1338,100 @@
   overflow-wrap: anywhere;
   min-width: 0;
 }
+
+/* Keep the instructions in the normal reading order, above the step they
+   explain. Only the current action gets a ring; keyboard focus stays distinct. */
+.dialog[data-guided="true"] {
+  --guide-space: 76px;
+}
+.dialog[data-guided="true"] .scene,
+.dialog[data-guided="true"] .center {
+  min-height: calc(100dvh - var(--bar-height) - var(--guide-space) - 2px);
+}
+.dialog button[data-tour-target="true"]:enabled {
+  box-shadow:
+    0 0 0 2px #0c0c0e,
+    0 0 0 4px #ff8461,
+    0 0 22px #ff5a3229;
+}
+.dialog button[data-tour-target="true"]:focus-visible {
+  outline-offset: 6px;
+}
+.dialog .preview[data-tour-target="true"] {
+  color: #ffbaa6;
+  background: #43271f;
+}
+.backToSeats {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 39px;
+  padding: 0 15px;
+  color: #ffb69e;
+  background: #ff60261a;
+  border: 1px solid #ff754a77;
+  border-radius: 24px;
+  font-size: 13px;
+  font-weight: 750;
+}
+.backToSeats:hover {
+  background: #ff602630;
+}
+@media (min-width: 841px) {
+  .dialog[data-guided="true"] .viewport {
+    height: clamp(310px, min(100dvh - 386px, 41vw), 655px);
+  }
+  .dialog[data-guided="true"] .content {
+    padding-block: 18px;
+  }
+  .dialog[data-guided="true"] .checkout {
+    padding-top: clamp(24px, 4vh, 52px);
+  }
+}
+@media (min-width: 841px) and (max-height: 810px) {
+  .dialog[data-guided="true"] .photo {
+    height: 103px;
+    padding-block: 15px;
+  }
+  .dialog[data-guided="true"] .empty,
+  .dialog[data-guided="true"] .list,
+  .dialog[data-guided="true"] .footer {
+    padding-block: 16px;
+  }
+}
+@media (max-width: 840px) {
+  .dialog[data-guided="true"] {
+    --guide-space: 112px;
+    --bar-height: 64px;
+  }
+  .dialog[data-guided="true"] .content {
+    padding-top: 10px;
+  }
+  .dialog[data-guided="true"] .heading,
+  .dialog[data-guided="true"] .finder {
+    margin-bottom: 11px;
+  }
+  .dialog[data-guided="true"] .viewport {
+    height: clamp(
+      244px,
+      min(72vw + 38px, 100dvh - 414px - var(--guide-space)),
+      490px
+    );
+  }
+  .dialog[data-guided="true"] .checkout .photo,
+  .dialog[data-guided="true"] .checkout .hint {
+    display: none;
+  }
+  .dialog[data-guided="true"] .checkout .link {
+    margin-top: 9px;
+  }
+}
+@media (max-width: 575px) {
+  .dialog[data-guided="true"] .live {
+    display: none;
+  }
+  .dialog[data-guided="true"] .success {
+    padding-block: 24px;
+    gap: 14px;
+  }
+}

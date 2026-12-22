@@ -1,6 +1,6 @@
 # Encore
 
-**[Open the live demo ↗](https://encore-ostailor.vercel.app/)** · **[Publish a show](https://encore-ostailor.vercel.app/?create=1)** · [Try Race Lab](https://encore-ostailor.vercel.app/#lab) · [Explore the organizer dashboard](https://encore-ostailor.vercel.app/#organizer)
+**[Open the live demo ↗](https://encore-ostailor.vercel.app/)** · [Take the tour](https://encore-ostailor.vercel.app/?tour=1) · **[Publish a show](https://encore-ostailor.vercel.app/?create=1)** · [Try Race Lab](https://encore-ostailor.vercel.app/#lab) · [Explore the organizer dashboard](https://encore-ostailor.vercel.app/#organizer)
 
 No sign-up, installation or payment details required. Publish a show, open the guest window and try to reserve the same seat twice. Or [race 1,000 buyers](https://encore-ostailor.vercel.app/#lab) for the last seat.
 

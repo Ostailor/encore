@@ -1527,3 +1527,115 @@ p {
     width: 13px;
   }
 }
+
+/* Keep the tour and event creation actions reachable in a narrow side panel. */
+.top:has([aria-label="Demo tour"]) {
+  gap: clamp(12px, 1.15vw, 23px);
+}
+.top:has([aria-label="Demo tour"]) .search {
+  flex: 1;
+  max-width: 320px;
+}
+@media (max-width: 1320px) {
+  .top:has([aria-label="Demo tour"]) kbd {
+    display: none;
+  }
+  .top:has([aria-label="Demo tour"]) .city {
+    font-size: 12px;
+  }
+}
+@media (min-width: 741px) and (max-width: 1200px) {
+  .top:has([aria-label="Demo tour"]) .location {
+    display: none;
+  }
+}
+@media (min-width: 741px) and (max-width: 1020px) {
+  .top:has([aria-label="Demo tour"]) .create-show {
+    padding-inline: 9px;
+    font-size: 12px;
+  }
+  .top:has([aria-label="Demo tour"]) nav {
+    gap: 12px;
+  }
+  .top:has([aria-label="Demo tour"]) nav button {
+    font-size: 12px;
+  }
+  .top:has([aria-label="Demo tour"]) .search input::placeholder {
+    color: transparent;
+  }
+}
+@media (min-width: 741px) and (max-width: 935px) {
+  .top:has([aria-label="Demo tour"]) [aria-label="Demo tour"] span {
+    display: none;
+  }
+  .top:has([aria-label="Demo tour"]) [aria-label="Demo tour"] svg {
+    width: 22px;
+    height: 22px;
+  }
+}
+@media (max-width: 740px) {
+  .top:has([aria-label="Demo tour"]) {
+    gap: 0 13px;
+  }
+}
+@media (max-width: 590px) {
+  .top:has([aria-label="Demo tour"]) .city {
+    font-size: 0;
+    gap: 0;
+  }
+  .top:has([aria-label="Demo tour"]) .city svg:last-child {
+    display: none;
+  }
+  .top:has([aria-label="Demo tour"]) .create-show {
+    padding-inline: 9px;
+    font-size: 11px;
+    gap: 3px;
+  }
+}
+@media (max-width: 450px) {
+  .top:has([aria-label="Demo tour"]) .location {
+    display: none;
+  }
+  .top:has([aria-label="Demo tour"]) {
+    gap: 0 10px;
+  }
+  .top:has([aria-label="Demo tour"]) .wordmark {
+    font-size: 22px;
+  }
+}
+@media (max-width: 366px) {
+  .top:has([aria-label="Demo tour"]) .wordmark {
+    font-size: 20px;
+    gap: 4px;
+  }
+  .top:has([aria-label="Demo tour"]) .wordmark svg {
+    width: 23px;
+  }
+  .top:has([aria-label="Demo tour"]) .create-show svg {
+    display: none;
+  }
+  .top:has([aria-label="Demo tour"]) {
+    gap: 0 7px;
+  }
+}
+@media (max-width: 1250px) and (min-width: 1061px) {
+  .top:has([aria-label="Demo tour"]) .location {
+    display: none;
+  }
+}
+@media (max-width: 935px) and (min-width: 741px) {
+  .top:has([aria-label="Demo tour"]) [aria-label="Demo tour"] {
+    text-transform: capitalize;
+  }
+  .top:has([aria-label="Demo tour"]) .search input::placeholder {
+    color: #9999a3;
+  }
+}
+@media (max-width: 366px) {
+  .top:has([aria-label="Demo tour"]) [aria-label="Demo tour"] {
+    text-transform: capitalize;
+  }
+  .top:has([aria-label="Demo tour"]) [aria-label="Demo tour"] span {
+    display: none;
+  }
+}

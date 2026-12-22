@@ -2003,3 +2003,93 @@
     grid-row: 2;
   }
 }
+
+.practice {
+  padding: 16px 20px;
+  background: linear-gradient(105deg, #ff562815, transparent 84%), #17171b;
+  border: 1px solid #ff795042;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  border-radius: 18px;
+  margin-top: 18px;
+  justify-content: space-between;
+}
+.practice p {
+  color: #cfcfd7;
+  line-height: 1.4;
+  flex: 1;
+}
+.practice strong {
+  display: block;
+  margin-bottom: 4px;
+}
+.practice button {
+  white-space: nowrap;
+}
+.passSelector {
+  flex: 1;
+  min-width: 0;
+  max-width: 438px;
+}
+.passSelector:only-child {
+  max-width: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.passSelector:only-child .select {
+  max-width: 440px;
+}
+.passSelector label {
+  font-size: 13px;
+  font-weight: 750;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.passSelector label svg {
+  color: #ff8868;
+}
+.passSelector .select {
+  width: 100%;
+}
+.passSelector:not(:only-child) .select {
+  margin-top: 8px;
+}
+.practice .select select {
+  height: 40px;
+  font-size: 13px;
+  background: #121216;
+}
+@media (max-width: 850px) {
+  .practice {
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 16px;
+  }
+  .passSelector,
+  .passSelector:only-child {
+    flex: 1 0 100%;
+    max-width: 100%;
+  }
+  .practice p {
+    font-size: 12px;
+  }
+}
+@media (max-width: 600px) {
+  .passSelector:only-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .practice button {
+    padding-inline: 14px;
+  }
+}
+@media (max-width: 365px) {
+  .practice button {
+    width: 100%;
+  }
+}

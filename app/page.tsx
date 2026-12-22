@@ -27,7 +27,16 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { shows, formatDate } from "@/lib/shows";
-import type { Show, Listing } from "@/lib/types";
+import {
+  TourContext,
+  TourButton,
+  TourGuide,
+  Welcome,
+  Recap,
+  useMilestones,
+} from "@/components/TourGuide";
+import { stops, firstVisit, type Stop, tourEvent } from "@/lib/tour";
+import type { Show, Listing, Ticket } from "@/lib/types";
 import { rememberChannel } from "@/lib/live";
 import { api, session, guestTab } from "@/lib/api";
 import ShowDetails, { Overlay } from "@/components/ShowDetails";
@@ -84,6 +93,16 @@ export default function Home() {
     [mobileSearch, setMobileSearch] = useState(false),
     [paid, setPaid] = useState("");
   const [listings, setListings] = useState<Record<string, Listing>>({});
+  const [welcome, setWelcome] = useState(false);
+  const [recap, setRecap] = useState(false);
+  const [step, setStep] = useState<Stop | null>(null);
+  const [tool, setTool] = useState<"Overview" | "Venue builder" | "Check-in">(
+    "Overview",
+  );
+  const [initialTool, setInitialTool] = useState<typeof tool>();
+  const [scanTicket, setScanTicket] = useState<Ticket>();
+  const [panelKey, setPanelKey] = useState(0);
+  const { done, clear } = useMilestones(!!step);
   const [creating, setCreating] = useState(false);
   const [mine, setMine] = useState<Show[]>([]);
   const [focusId, setFocusId] = useState("");
@@ -94,6 +113,9 @@ export default function Home() {
   const [opening, setOpening] = useState(false);
   const revision = useRef(0);
   const catalog = [...mine, ...shows];
+  const [supported, setSupported] = useState(
+    process.env.NEXT_PUBLIC_SHOWCASE === "true",
+  );
   const [offline, setOffline] = useState(false);
   useEffect(() => {
     setGuest(!!guestTab());
@@ -101,6 +123,8 @@ export default function Home() {
       .then((state) => {
         setOffline(!!state.offline);
         setDemo(state.demo && !state.offline);
+        setSupported(state.demo && !state.stripe);
+        if (state.offline) setStep((prev) => (prev === "host" ? null : prev));
       })
       .catch(() => {});
   }, []);
@@ -144,6 +168,27 @@ export default function Home() {
     const route = () => {
       const seq = ++revision.current;
       const query = new URLSearchParams(location.search);
+      const stop = stops.find((s) => s.id === query.get("tour"))?.id;
+      const deepLink = [
+        "event",
+        "show",
+        "manage",
+        "paid",
+        "create",
+        "guest",
+      ].some((key) => query.has(key));
+      const eligible =
+        !guestTab() &&
+        !deepLink &&
+        (!location.hash || location.hash === "#discover");
+      setWelcome(
+        eligible && (query.get("tour") === "1" || (!stop && firstVisit())),
+      );
+      setRecap(false);
+      setStep(null);
+      setScanTicket(undefined);
+      setInitialTool(undefined);
+
       const wanted =
         query.get("event") || query.get("show") || query.get("manage") || "";
       const shared = wanted.startsWith("show-");
@@ -162,6 +207,7 @@ export default function Home() {
       );
       setPreview(shows.find((s) => s.id === query.get("event")));
       setBooking(shows.find((s) => s.id === query.get("show")));
+      if (stop && !deepLink && !guestTab()) visit(stop, undefined, false);
       setMenu("");
       window.scrollTo(0, 0);
       void api<Show[]>("catalog", { invites: [wanted, ...bookmarks] })
@@ -228,7 +274,75 @@ export default function Home() {
     setAgenda(false);
     setAll(false);
   }
+  function visit(id: Stop, ticket?: Ticket, push = true) {
+    const nextTab =
+      id === "race" ? 4 : id === "seats" ? 0 : id === "wallet" ? 1 : 3;
+    const targetTool =
+      id === "gate"
+        ? "Check-in"
+        : id === "builder"
+          ? "Venue builder"
+          : "Overview";
+    setTab(nextTab);
+    reset();
+    setWelcome(false);
+    setRecap(false);
+    setOpening(false);
+    setRouteError("");
+    setPreview(undefined);
+    setPaid("");
+    setFocusId("");
+    setMenu("");
+    setMobileSearch(false);
+    setScanTicket(ticket);
+    setInitialTool(targetTool);
+    setTool(targetTool);
+    setPanelKey((prev) => prev + 1);
+    setBooking(
+      id === "seats" ? shows.find((s) => s.id === "pulse") : undefined,
+    );
+    setCreating(id === "host");
+    setStep(id);
+    if (push) history.pushState(null, "", "/?tour=" + id);
+    window.scrollTo(0, 0);
+  }
+  function startTour() {
+    clear();
+    if (new URLSearchParams(location.search).get("tour") === "1")
+      history.replaceState(null, "", "/");
+    visit("race");
+  }
+  function exitTour() {
+    setStep(null);
+    const url = new URL(location.href);
+    if (!url.searchParams.has("tour")) return;
+    url.searchParams.delete("tour");
+    if (booking) url.searchParams.set("show", booking.id);
+    if (creating) url.searchParams.set("create", "1");
+    if (tab) url.hash = tabIds[tab];
+    history.replaceState(null, "", url);
+  }
+  function finishTour() {
+    if (creating) {
+      setCreating(false);
+      history.replaceState(null, "", "/#organizer");
+    }
+    exitTour();
+    setRecap(true);
+  }
+  function scan(ticket: Ticket) {
+    if (step === "wallet") {
+      visit("gate", ticket);
+      return;
+    }
+    go(3);
+    setScanTicket(ticket);
+    setInitialTool("Check-in");
+    setTool("Check-in");
+    setPanelKey((key) => key + 1);
+  }
   function manage(show: Show) {
+    if (step === "host") tourEvent("published");
     revision.current++;
     rememberChannel(show);
     setMine((prev) => [show, ...prev.filter((x) => x.id !== show.id)]);
@@ -238,7 +352,8 @@ export default function Home() {
     setTab(3);
     setMenu("");
     reset();
-    if (location.search.includes("create")) history.replaceState(null, "", "/");
+    if (location.search.includes("create") || step === "host")
+      history.replaceState(null, "", "/#organizer");
     history.pushState(null, "", "/?manage=" + show.id + "#organizer");
     window.scrollTo(0, 0);
   }
@@ -252,6 +367,11 @@ export default function Home() {
       );
   }
   function go(i: number) {
+    setWelcome(false);
+    setRecap(false);
+    setStep(null);
+    setScanTicket(undefined);
+    setInitialTool(undefined);
     setCreating(false);
     setFocusId("");
     setOpening(false);
@@ -277,6 +397,10 @@ export default function Home() {
     history.replaceState(null, "", "/" + location.hash);
   }
   function open(show: Show) {
+    if (step === "gate" || step === "builder") {
+      visit("seats");
+      return;
+    }
     if (show.published) setInvitation(show.id);
     setPreview(undefined);
     setBooking(show);
@@ -361,8 +485,36 @@ export default function Home() {
       : []),
   ];
 
+  const tourEnabled = supported && !guest;
+  const active = tourEnabled ? step : null;
+  const organizerHint =
+    tool === "Check-in"
+      ? done.includes("duplicate")
+        ? "Duplicate blocked. Check the attendance count, then try editing a venue."
+        : done.includes("admitted") || scanTicket?.checkedIn
+          ? "Select “Try duplicate” to see the server reject a second scan of this ticket."
+          : scanTicket
+            ? "Select “Check in” to admit this pass. No camera needed."
+            : "Pick a wallet ticket and check it in, or get a demo ticket first."
+      : tool === "Venue builder"
+        ? done.includes("edited")
+          ? "Select Undo to restore your layout. Open Event stats to compare sales by section."
+          : "Drag a section onto another one. Overlapping layouts can’t be published."
+        : focusId && step === "host"
+          ? "Book in the guest window, then open “View history” here to see the hold and sale."
+          : done.includes("overview")
+            ? "Select a section to inspect its sales. Return to Venue builder to edit the layout."
+            : "Compare revenue and attendance, then open an event to inspect each section.";
   return (
-    <>
+    <TourContext.Provider
+      value={{
+        step: active,
+        jump: visit,
+        exit: exitTour,
+        finish: finishTour,
+        offline,
+      }}
+    >
       <header className={"header" + (mobileSearch ? " searching" : "")}>
         <div className="wrap top">
           <button
@@ -403,7 +555,7 @@ export default function Home() {
             <input
               type="search"
               aria-label="Search artists, events, venues"
-              placeholder="Search artists, events, venues"
+              placeholder="Search events"
               ref={input}
               value={search}
               onChange={(e) => {
@@ -450,8 +602,22 @@ export default function Home() {
               </div>
             )}
           </div>
+          {tourEnabled && !active && (
+            <TourButton
+              open={() => {
+                setMenu("");
+                setWelcome(true);
+              }}
+            />
+          )}
           {demo && !guest && tab !== 3 && (
-            <button className="create-show" onClick={() => setCreating(true)}>
+            <button
+              className="create-show"
+              onClick={() => {
+                exitTour();
+                setCreating(true);
+              }}
+            >
               <Plus size={17} />
               Create event
             </button>
@@ -490,6 +656,18 @@ export default function Home() {
             Reconnect
           </button>
         </div>
+      )}
+      {active && !creating && !booking && tab === 3 && (
+        <TourGuide
+          hint={organizerHint}
+          done={
+            step === "host"
+              ? !!focusId
+              : step === "gate"
+                ? done.includes("duplicate")
+                : done.includes("edited") || done.includes("overview")
+          }
+        />
       )}
       {hero && (
         <section
@@ -577,17 +755,26 @@ export default function Home() {
         </section>
       )}
       {tab === 4 ? (
-        <Lab />
+        <Lab guided={active === "race"} />
       ) : tab === 3 ? (
         <Organizer
+          key={panelKey}
+          scanTicket={scanTicket}
+          initialTool={initialTool}
+          onToolChange={setTool}
           catalog={catalog}
-          onCreate={() => setCreating(true)}
+          onCreate={() => (active ? visit("host") : setCreating(true))}
           onBook={open}
           focusId={focusId}
           onFocusChange={syncFocus}
         />
       ) : tab === 1 ? (
-        <Wallet explore={() => go(0)} paid={paid} />
+        <Wallet
+          guided={active === "wallet"}
+          onScan={scan}
+          explore={() => (active ? visit("seats") : go(0))}
+          paid={paid}
+        />
       ) : (
         <main className={"wrap catalog" + (hero ? "" : " standalone")}>
           {held.map((show) => (
@@ -663,6 +850,17 @@ export default function Home() {
                           </select>
                         </label>
                       )}
+                      <label>
+                        Location
+                        <select
+                          value={city}
+                          onChange={(e) => setCity(e.target.value)}
+                        >
+                          {cities.map((c) => (
+                            <option key={c}>{c}</option>
+                          ))}
+                        </select>
+                      </label>
                       <label>
                         Event date
                         <select
@@ -841,8 +1039,13 @@ export default function Home() {
       )}
       {creating && demo && !guest && (
         <CreateShow
+          guided={active === "host"}
           onClose={() => {
             setCreating(false);
+            if (active === "host") {
+              setStep(null);
+              history.replaceState(null, "", "/#organizer");
+            }
             if (location.search.includes("create"))
               history.replaceState(null, "", "/" + location.hash);
           }}
@@ -862,8 +1065,10 @@ export default function Home() {
       {booking && (
         <Booking
           key={booking.id}
+          guided={active === "seats"}
           show={booking}
           onClose={() => {
+            if (active === "seats") setStep(null);
             setBooking(undefined);
             history.replaceState(
               null,
@@ -873,10 +1078,24 @@ export default function Home() {
             );
             refresh();
           }}
-          onWallet={() => go(1)}
+          onWallet={() => (active === "seats" ? visit("wallet") : go(1))}
           returnToHost={booking.owned && tab === 3}
         />
       )}
-    </>
+      {welcome && tourEnabled && !booking && !preview && !creating && (
+        <Welcome
+          offline={offline}
+          close={() => {
+            setWelcome(false);
+            if (location.search === "?tour=1")
+              history.replaceState(null, "", "/");
+          }}
+          start={startTour}
+        />
+      )}
+      {recap && (
+        <Recap done={done} close={() => setRecap(false)} restart={startTour} />
+      )}
+    </TourContext.Provider>
   );
 }

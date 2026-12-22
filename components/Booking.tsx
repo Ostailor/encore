@@ -31,6 +31,8 @@ import {
 } from "lucide-react";
 import { contiguous } from "@/lib/finder";
 import SeatView from "./SeatView";
+import { TourGuide } from "@/components/TourGuide";
+import { tourEvent } from "@/lib/tour";
 import { api, guestTab } from "@/lib/api";
 import { useLive } from "@/lib/live";
 import { formatDate } from "@/lib/shows";
@@ -38,6 +40,7 @@ import type { Show, Seat, Hold } from "@/lib/types";
 import s from "./Booking.module.css";
 
 type BookingProps = {
+  guided?: boolean;
   returnToHost?: boolean;
   show: Show;
   onClose: () => void;
@@ -62,11 +65,15 @@ const dateLabel = (show: Show) =>
 
 export default function Booking({
   show,
+  guided: tourActive = false,
   onClose: close,
   onWallet: wallet,
   returnToHost,
 }: BookingProps) {
+  const guided = tourActive && !guestTab();
+  const releaseOnUnmount = useRef(false);
   function exit(callback: () => void) {
+    releaseOnUnmount.current = false;
     if (show.demand && (!review || count))
       void api("leave", { eventId: show.id }).catch(() => {});
     callback();
@@ -80,6 +87,20 @@ export default function Booking({
   const [mapOffline, setMapOffline] = useState(false);
   const [review, setReview] = useState(false);
   const [count, setCount] = useState(0);
+
+  // A tour jump can unmount the dialog without either exit button. Preserve
+  // admission for a checkout that's still on hold, and free abandoned places.
+  useLayoutEffect(() => {
+    releaseOnUnmount.current =
+      guided && show.demand && !!queue && (!review || count > 0);
+  }, [guided, show.demand, queue, review, count]);
+  useEffect(
+    () => () => {
+      if (releaseOnUnmount.current)
+        void api("leave", { eventId: show.id }).catch(() => {});
+    },
+    [show.id],
+  );
 
   useEffect(() => {
     const element = dialog.current!;
@@ -126,6 +147,7 @@ export default function Booking({
   return (
     <dialog
       className={s.dialog}
+      data-guided={guided}
       ref={dialog}
       style={{ "--event-image": `url("${show.image}")` } as CSSProperties}
       aria-label={`Tickets for ${show.title}`}
@@ -183,7 +205,19 @@ export default function Booking({
           )}
         </div>
       </header>
-
+      {guided && (count > 0 || waiting) && (
+        <TourGuide
+          done={count > 0}
+          onNext={count ? onWallet : undefined}
+          hint={
+            count
+              ? "Open “View my tickets” to see the QR pass issued for each seat."
+              : offline
+                ? "Keep this window open while Encore reconnects to the waiting room."
+                : "The waiting room admits buyers in order and opens the map automatically."
+          }
+        />
+      )}
       {count > 0 ? (
         <section className={s.scene}>
           <div className={s.success} key="success">
@@ -195,7 +229,11 @@ export default function Booking({
               {count === 1 ? "Your ticket is" : `Your ${count} tickets are`}{" "}
               ready for {show.title}. Show your QR code at the door.
             </p>
-            <button className={s.action} onClick={onWallet}>
+            <button
+              className={s.action}
+              data-tour-target={guided}
+              onClick={onWallet}
+            >
               <Wallet size={18} /> View my tickets
             </button>
             <button className={s.link} onClick={onClose}>
@@ -224,6 +262,7 @@ export default function Booking({
       ) : (
         <SeatFlow
           show={show}
+          guided={guided}
           onSuccess={setCount}
           onReview={setReview}
           onOffline={setMapOffline}
@@ -235,11 +274,13 @@ export default function Booking({
 
 function SeatFlow({
   show,
+  guided,
   onSuccess,
   onReview,
   onOffline,
 }: {
   show: Show;
+  guided: boolean;
   onSuccess: (count: number) => void;
   onReview: (active: boolean) => void;
   onOffline: (active: boolean) => void;
@@ -252,6 +293,7 @@ function SeatFlow({
   const [error, setError] = useState("");
   const [offline, setOffline] = useState("");
   const [preview, setPreview] = useState(false);
+  const [previewed, setPreviewed] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [party, setParty] = useState(2);
   const [price, setPrice] = useState(0);
@@ -442,6 +484,7 @@ function SeatFlow({
         if (url) {
           window.location.assign(url);
         } else {
+          if (guided) tourEvent("booked");
           onSuccess(hold.seats.length);
           return;
         }
@@ -457,22 +500,33 @@ function SeatFlow({
 
   if (!snapshot)
     return (
-      <section className={s.center}>
-        {offline ? (
-          <div className={s.success}>
-            <p role="alert">{offline}</p>
-            <button className={s.link} onClick={refresh}>
-              Retry
-            </button>
-          </div>
-        ) : (
-          <LoaderCircle
-            size={28}
-            aria-label="Loading seat map"
-            className={s.spin}
+      <>
+        {guided && (
+          <TourGuide
+            hint={
+              offline
+                ? "Select Retry to reconnect to live inventory."
+                : "Encore is checking available seats and any existing hold."
+            }
           />
         )}
-      </section>
+        <section className={s.center}>
+          {offline ? (
+            <div className={s.success}>
+              <p role="alert">{offline}</p>
+              <button className={s.link} onClick={refresh}>
+                Retry
+              </button>
+            </div>
+          ) : (
+            <LoaderCircle
+              size={28}
+              aria-label="Loading seat map"
+              className={s.spin}
+            />
+          )}
+        </section>
+      </>
     );
 
   const alert = error || offline;
@@ -492,290 +546,333 @@ function SeatFlow({
           (chosen.length > 1 ? " +" + (chosen.length - 1) : "")
         : "";
   const previewButton = chosen.length ? (
-    <button className={s.preview} onClick={() => setPreview(true)}>
+    <button
+      className={s.preview}
+      data-tour-target={guided && !previewed && !hold}
+      onClick={() => {
+        setPreview(true);
+        setPreviewed(true);
+        if (guided) tourEvent("previewed");
+      }}
+    >
       <Eye size={16} /> Seat view
     </button>
   ) : null;
+  const hint = hold
+    ? stripe
+      ? "Choose “Continue to Stripe” and use a test card before the hold expires."
+      : previewed
+        ? "Choose “Confirm demo order” to issue QR tickets at no charge."
+        : "Preview held seats with “Seat view” or choose “Confirm demo order”."
+    : chosen.length
+      ? previewed
+        ? "Choose “Reserve seats” to hold your selection for five minutes."
+        : "Open “Seat view” to see the stage in 3D from your selection."
+      : !available.length
+        ? "All seats are taken, so wait for a hold to expire or skip this stop."
+        : !matches.length
+          ? "Choose fewer tickets or another price to find adjacent seats."
+          : party === 1
+            ? "Select “Find seats” for a suggested seat, then open “Seat view”."
+            : "Select “Find seats” to match adjacent seats at your chosen price.";
   return (
-    <section
-      ref={content}
-      key={hold?.id ?? "map"}
-      className={`${s.content} ${hold ? s.checkout : ""}`}
-    >
-      {hold ? (
-        <article className={s.review}>
-          <div className={s.timer} role="timer" data-urgent={remaining <= 60}>
-            <Clock3 size={16} /> Seats held for {Math.floor(remaining / 60)}:
-            {String(remaining % 60).padStart(2, "0")}
-            <span style={{ width: Math.min(100, remaining / 3) + "%" }} />
-          </div>
-          <h1 tabIndex={-1}>Review &amp; pay</h1>
-          <div className={s.when}>
-            <div>
-              <CalendarDays size={18} />
-              {formatDate(show, {
-                weekday: "long",
-                month: "long",
-                day: "numeric",
-                year: "numeric",
-                hour: "numeric",
-                minute: "2-digit",
-              })}{" "}
-              ET
+    <>
+      {guided && <TourGuide hint={hint} />}
+      <section
+        ref={content}
+        key={hold?.id ?? "map"}
+        className={`${s.content} ${hold ? s.checkout : ""}`}
+      >
+        {hold ? (
+          <article className={s.review}>
+            <div className={s.timer} role="timer" data-urgent={remaining <= 60}>
+              <Clock3 size={16} /> Seats held for {Math.floor(remaining / 60)}:
+              {String(remaining % 60).padStart(2, "0")}
+              <span style={{ width: Math.min(100, remaining / 3) + "%" }} />
             </div>
-            <div>
-              <MapPin size={18} />
-              {show.venue} · {show.city}
+            <h1 tabIndex={-1}>Review &amp; pay</h1>
+            <div className={s.when}>
+              <div>
+                <CalendarDays size={18} />
+                {formatDate(show, {
+                  weekday: "long",
+                  month: "long",
+                  day: "numeric",
+                  year: "numeric",
+                  hour: "numeric",
+                  minute: "2-digit",
+                })}{" "}
+                ET
+              </div>
+              <div>
+                <MapPin size={18} />
+                {show.venue} · {show.city}
+              </div>
             </div>
-          </div>
-          <div className={s.payment}>
-            <CreditCard size={21} />
-            <div>
-              <strong>{stripe ? "Stripe sandbox" : "Demo checkout"}</strong>
-              <p>
-                {stripe
-                  ? "Use a test card on Stripe. No real charges."
-                  : "No payment needed. Confirm to create your tickets."}
-              </p>
+            <div className={s.payment}>
+              <CreditCard size={21} />
+              <div>
+                <strong>{stripe ? "Stripe sandbox" : "Demo checkout"}</strong>
+                <p>
+                  {stripe
+                    ? "Use a test card on Stripe. No real charges."
+                    : "No payment needed. Confirm to create your tickets."}
+                </p>
+              </div>
             </div>
-          </div>
-          <p className={s.hint}>
-            <Wallet size={18} /> Your QR passes will be saved in My tickets on
-            this browser.
-          </p>
-          <button
-            className={s.link}
-            disabled={busy}
-            onClick={() => act("release")}
-          >
-            <ArrowLeft size={16} /> Release hold &amp; change seats
-          </button>
-        </article>
-      ) : (
-        <article className={s.map}>
-          <div className={s.heading}>
-            <h1 tabIndex={-1}>Choose your seats</h1>
-            <small>
-              {available.length ? available.length + " available" : "Sold out"}
-            </small>
-          </div>
-
-          <div
-            className={s.finder}
-            role="group"
-            aria-label="Find adjacent seats"
-          >
-            <div className={s.stepper}>
-              <button
-                disabled={party === 1 || busy}
-                aria-label="Fewer tickets"
-                onClick={() => changeCriteria(party - 1, price)}
-              >
-                <Minus size={16} />
-              </button>
-              <span aria-live="polite">
-                {party}
-                <span> {party === 1 ? "ticket" : "tickets"}</span>
-              </span>
-              <button
-                disabled={party === MAX_SEATS || busy}
-                aria-label="More tickets"
-                onClick={() => changeCriteria(party + 1, price)}
-              >
-                <Plus size={16} />
-              </button>
-            </div>
-            <label className={s.dropdown}>
-              <select
-                aria-label="Price per seat"
-                disabled={busy}
-                value={price}
-                onChange={(e) =>
-                  changeCriteria(party, Number(e.currentTarget.value))
-                }
-              >
-                <option value="0">Any price</option>
-                {prices.map((p) => (
-                  <option key={p} value={p}>
-                    {dollars(p)} each
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={15} />
-            </label>
-            <button
-              className={s.find}
-              disabled={
-                !matches.length ||
-                busy ||
-                (suggestedActive && matches.length === 1)
-              }
-              onClick={findSeats}
-            >
-              <Sparkles size={16} />
-              {suggestedActive
-                ? matches.length > 1
-                  ? "Next match"
-                  : "Best match"
-                : "Find seats"}
-            </button>
-            <span className={s.finderHint}>
-              {suggestedActive
-                ? current + 1 + " / " + matches.length + " matches"
-                : "or pick on the map"}
-            </span>
-          </div>
-          {!matches.length && (
-            <p className={s.warning} role="status">
-              {!available.length
-                ? "Check back when a hold expires."
-                : party === 1
-                  ? "Try another price."
-                  : "No groups of " +
-                    party +
-                    " together. Try another price or fewer seats."}
+            <p className={s.hint}>
+              <Wallet size={18} /> Your QR passes will be saved in My tickets on
+              this browser.
             </p>
-          )}
-          <SeatMap
+            <button
+              className={s.link}
+              disabled={busy}
+              onClick={() => act("release")}
+            >
+              <ArrowLeft size={16} /> Release hold &amp; change seats
+            </button>
+          </article>
+        ) : (
+          <article className={s.map}>
+            <div className={s.heading}>
+              <h1 tabIndex={-1}>Choose your seats</h1>
+              <small>
+                {available.length
+                  ? available.length + " available"
+                  : "Sold out"}
+              </small>
+            </div>
+
+            <div
+              className={s.finder}
+              role="group"
+              aria-label="Find adjacent seats"
+            >
+              <div className={s.stepper}>
+                <button
+                  disabled={party === 1 || busy}
+                  aria-label="Fewer tickets"
+                  onClick={() => changeCriteria(party - 1, price)}
+                >
+                  <Minus size={16} />
+                </button>
+                <span aria-live="polite">
+                  {party}
+                  <span> {party === 1 ? "ticket" : "tickets"}</span>
+                </span>
+                <button
+                  disabled={party === MAX_SEATS || busy}
+                  aria-label="More tickets"
+                  onClick={() => changeCriteria(party + 1, price)}
+                >
+                  <Plus size={16} />
+                </button>
+              </div>
+              <label className={s.dropdown}>
+                <select
+                  aria-label="Price per seat"
+                  disabled={busy}
+                  value={price}
+                  onChange={(e) =>
+                    changeCriteria(party, Number(e.currentTarget.value))
+                  }
+                >
+                  <option value="0">Any price</option>
+                  {prices.map((p) => (
+                    <option key={p} value={p}>
+                      {dollars(p)} each
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={15} />
+              </label>
+              <button
+                className={s.find}
+                data-tour-target={guided && !chosen.length && !!matches.length}
+                disabled={
+                  !matches.length ||
+                  busy ||
+                  (suggestedActive && matches.length === 1)
+                }
+                onClick={findSeats}
+              >
+                <Sparkles size={16} />
+                {suggestedActive
+                  ? matches.length > 1
+                    ? "Next match"
+                    : "Best match"
+                  : "Find seats"}
+              </button>
+              <span className={s.finderHint}>
+                {suggestedActive
+                  ? current + 1 + " / " + matches.length + " matches"
+                  : "or pick on the map"}
+              </span>
+            </div>
+            {!matches.length && (
+              <p className={s.warning} role="status">
+                {!available.length
+                  ? "Check back when a hold expires."
+                  : party === 1
+                    ? "Try another price."
+                    : "No groups of " +
+                      party +
+                      " together. Try another price or fewer seats."}
+              </p>
+            )}
+            <SeatMap
+              seats={seats}
+              chosen={chosen}
+              color={color}
+              suggested={suggested}
+              onSelect={toggle}
+            />
+            <div className={s.legend}>
+              {prices.map((price) => (
+                <span key={price}>
+                  <i style={{ background: color(price) }} />
+                  {dollars(price)}
+                </span>
+              ))}
+              <span>
+                <i className={s.picked}>
+                  <Check size={9} strokeWidth={4} />
+                </i>
+                Selected
+              </span>
+              <span>
+                <i />
+                Unavailable
+              </span>
+            </div>
+          </article>
+        )}
+        <aside className={`${s.cart} ${expanded ? s.expanded : ""}`}>
+          <div
+            className={s.photo}
+            style={{
+              backgroundImage: `linear-gradient(transparent,rgba(0,0,0,.82)),url("${show.image}")`,
+            }}
+          >
+            <strong>{show.title}</strong>
+            <span>{show.subtitle}</span>
+          </div>
+          <div className={s.list}>
+            <h2>
+              {hold ? "Order summary" : "Your seats"}{" "}
+              <span>{chosen.length}</span>
+              {previewButton}
+            </h2>
+            {chosen.length ? (
+              chosen.map((seat) => (
+                <div className={s.line} key={seat.id}>
+                  <i style={{ background: color(seat.price) }} />
+                  <div>
+                    <strong>{seat.section}</strong>
+                    <small>
+                      Row {seat.row} · Seat {seat.number}
+                    </small>
+                  </div>
+                  <b>{dollars(seat.price)}</b>
+                  {!hold && (
+                    <button
+                      disabled={busy}
+                      aria-label={`Remove ${seatName(seat)}`}
+                      onClick={() => toggle(seat)}
+                    >
+                      <X size={16} />
+                    </button>
+                  )}
+                </div>
+              ))
+            ) : (
+              <div className={s.empty}>
+                <TicketIcon size={32} strokeWidth={1.5} />
+                <strong>Choose seats, then preview in 3D</strong>
+                <p>
+                  Use “Find seats” for adjacent seats or pick your own. Open
+                  “Seat view” to look around from your row.
+                </p>
+              </div>
+            )}
+          </div>
+          <div className={s.footer}>
+            {alert && (
+              <p className={s.error} role="alert">
+                {alert}
+              </p>
+            )}
+            {!hold && chosen.length > 0 && !expanded && (
+              <p className={s.mobileSelection} aria-live="polite">
+                {selectionLabel}
+              </p>
+            )}
+            <div className={s.total} aria-live="polite">
+              <span>
+                Total <small>USD</small>
+              </span>
+              {!hold && (
+                <button
+                  onClick={() => setExpanded(!expanded)}
+                  aria-expanded={expanded}
+                >
+                  {chosen.length} {chosen.length === 1 ? "seat" : "seats"}{" "}
+                  <ChevronDown size={16} />
+                </button>
+              )}
+              {!hold && !expanded && previewButton}
+              <strong>{dollars(total)}</strong>
+            </div>
+            <button
+              className={s.action}
+              data-tour-target={guided && (!!hold || previewed)}
+              disabled={busy || !chosen.length || (!!hold && remaining === 0)}
+              onClick={() => act(hold ? "checkout" : "reserve")}
+            >
+              {busy ? (
+                <LoaderCircle
+                  className={s.spin}
+                  size={18}
+                  aria-label="Processing"
+                />
+              ) : hold ? (
+                <>
+                  <LockKeyhole size={17} />
+                  {stripe ? "Continue to Stripe" : "Confirm demo order"}
+                </>
+              ) : (
+                <>
+                  Reserve seats <ArrowRight size={18} />
+                </>
+              )}
+            </button>
+            {!hold && (
+              <small className={s.note}>
+                {!guided && !chosen.length ? (
+                  <>
+                    <Eye size={14} /> Choose seats for a 3D preview
+                  </>
+                ) : (
+                  <>
+                    <Clock3 size={14} /> Seats are held for 5 minutes at
+                    checkout
+                  </>
+                )}
+              </small>
+            )}
+          </div>
+        </aside>
+        {chosen.length > 0 && preview && (
+          <SeatView
+            guided={guided}
             seats={seats}
             chosen={chosen}
-            color={color}
-            suggested={suggested}
-            onSelect={toggle}
+            show={show}
+            close={() => setPreview(false)}
           />
-          <div className={s.legend}>
-            {prices.map((price) => (
-              <span key={price}>
-                <i style={{ background: color(price) }} />
-                {dollars(price)}
-              </span>
-            ))}
-            <span>
-              <i className={s.picked}>
-                <Check size={9} strokeWidth={4} />
-              </i>
-              Selected
-            </span>
-            <span>
-              <i />
-              Unavailable
-            </span>
-          </div>
-        </article>
-      )}
-      <aside className={`${s.cart} ${expanded ? s.expanded : ""}`}>
-        <div
-          className={s.photo}
-          style={{
-            backgroundImage: `linear-gradient(transparent,rgba(0,0,0,.82)),url("${show.image}")`,
-          }}
-        >
-          <strong>{show.title}</strong>
-          <span>{show.subtitle}</span>
-        </div>
-        <div className={s.list}>
-          <h2>
-            {hold ? "Order summary" : "Your seats"} <span>{chosen.length}</span>
-            {previewButton}
-          </h2>
-          {chosen.length ? (
-            chosen.map((seat) => (
-              <div className={s.line} key={seat.id}>
-                <i style={{ background: color(seat.price) }} />
-                <div>
-                  <strong>{seat.section}</strong>
-                  <small>
-                    Row {seat.row} · Seat {seat.number}
-                  </small>
-                </div>
-                <b>{dollars(seat.price)}</b>
-                {!hold && (
-                  <button
-                    disabled={busy}
-                    aria-label={`Remove ${seatName(seat)}`}
-                    onClick={() => toggle(seat)}
-                  >
-                    <X size={16} />
-                  </button>
-                )}
-              </div>
-            ))
-          ) : (
-            <div className={s.empty}>
-              <TicketIcon size={32} strokeWidth={1.5} />
-              <strong>Find seats together</strong>
-              <p>
-                Choose a party size and select Find seats, or pick up to{" "}
-                {MAX_SEATS} seats on the map.
-              </p>
-            </div>
-          )}
-        </div>
-        <div className={s.footer}>
-          {alert && (
-            <p className={s.error} role="alert">
-              {alert}
-            </p>
-          )}
-          {!hold && chosen.length > 0 && !expanded && (
-            <p className={s.mobileSelection} aria-live="polite">
-              {selectionLabel}
-            </p>
-          )}
-          <div className={s.total} aria-live="polite">
-            <span>
-              Total <small>USD</small>
-            </span>
-            {!hold && (
-              <button
-                onClick={() => setExpanded(!expanded)}
-                aria-expanded={expanded}
-              >
-                {chosen.length} {chosen.length === 1 ? "seat" : "seats"}{" "}
-                <ChevronDown size={16} />
-              </button>
-            )}
-            {!hold && !expanded && previewButton}
-            <strong>{dollars(total)}</strong>
-          </div>
-          <button
-            className={s.action}
-            disabled={busy || !chosen.length || (!!hold && remaining === 0)}
-            onClick={() => act(hold ? "checkout" : "reserve")}
-          >
-            {busy ? (
-              <LoaderCircle
-                className={s.spin}
-                size={18}
-                aria-label="Processing"
-              />
-            ) : hold ? (
-              <>
-                <LockKeyhole size={17} />
-                {stripe ? "Continue to Stripe" : "Confirm demo order"}
-              </>
-            ) : (
-              <>
-                Reserve seats <ArrowRight size={18} />
-              </>
-            )}
-          </button>
-          {!hold && (
-            <small className={s.note}>
-              <Clock3 size={14} /> Seats are held for 5 minutes at checkout
-            </small>
-          )}
-        </div>
-      </aside>
-      {chosen.length > 0 && preview && (
-        <SeatView
-          seats={seats}
-          chosen={chosen}
-          show={show}
-          close={() => setPreview(false)}
-        />
-      )}
-    </section>
+        )}
+      </section>
+    </>
   );
 }
 

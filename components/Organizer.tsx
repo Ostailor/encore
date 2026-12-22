@@ -38,8 +38,10 @@ import {
   Users,
 } from "lucide-react";
 import { api, guestTab, session } from "@/lib/api";
+import { tourEvent } from "@/lib/tour";
 import { useLive } from "@/lib/live";
 import { ActivityFeed, GuestList, HostBanner, OwnedShows } from "./GuestList";
+import { shows as demoShows } from "@/lib/shows";
 import type { Block, Show, Stats, Ticket } from "@/lib/types";
 import s from "./Organizer.module.css";
 
@@ -67,6 +69,9 @@ type OrganizerProps = {
   onBook: (show: Show) => void;
   focusId?: string;
   onFocusChange?: (id: string) => void;
+  initialTool?: Tab;
+  onToolChange?: (tool: Tab) => void;
+  scanTicket?: Ticket;
 };
 
 export default function Organizer({
@@ -75,17 +80,27 @@ export default function Organizer({
   onBook,
   focusId = "",
   onFocusChange,
+  initialTool,
+  scanTicket,
+  onToolChange,
 }: OrganizerProps) {
   const [stats, setStats] = useState<Stats[]>([]);
   const [error, setError] = useState("");
   const [locked, setLocked] = useState(false);
   const [canSignOut, setCanSignOut] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<Tab>("Overview");
-  const [eventId, setEventId] = useState(focusId);
-  const [detail, setDetail] = useState(!!focusId);
-  const [samples, setSamples] = useState(false);
+  const [tab, setTab] = useState<Tab>(
+    scanTicket ? "Check-in" : (initialTool ?? "Overview"),
+  );
+  const [eventId, setEventId] = useState(scanTicket?.eventId ?? focusId);
+  const [detail, setDetail] = useState(!!focusId && tab === "Overview");
+  const [samples, setSamples] = useState(
+    !!initialTool && !focusId && !scanTicket?.show?.owned,
+  );
   const [canCreate, setCanCreate] = useState(false);
+  const [demo, setDemo] = useState(false);
+  const [wallet, setWallet] = useState<Ticket[]>();
+  const [walletTicket, setWalletTicket] = useState(scanTicket);
   const [loadingShow, setLoadingShow] = useState(false);
   const handledFocus = useRef(focusId);
 
@@ -143,12 +158,32 @@ export default function Organizer({
 
   const hasEvents = stats.length > 0;
   useEffect(() => {
+    if (!demo || tab !== "Check-in" || locked) return;
+    let active = true;
+    async function load() {
+      try {
+        const items = await api<Ticket[]>("tickets");
+        if (active)
+          setWallet(items.filter((t) => !t.show?.published || t.show.owned));
+      } catch {
+        /* Manual entry and camera scanning still work. */
+      }
+    }
+    void load();
+    window.addEventListener("focus", load);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", load);
+    };
+  }, [demo, tab, locked]);
+  useEffect(() => {
     if (!hasEvents) return;
     let active = true;
     session()
       .then(({ demo, offline }) => {
         if (active) {
           setCanSignOut(!demo);
+          setDemo(demo && !guestTab());
           setCanCreate(demo && !offline && !guestTab());
         }
       })
@@ -206,6 +241,16 @@ export default function Organizer({
     refresh,
   );
 
+  const markAdmitted = useCallback((id: string) => {
+    setWalletTicket((prev) =>
+      prev?.id === id ? { ...prev, checkedIn: true } : prev,
+    );
+    setWallet((prev) =>
+      prev?.map((item) =>
+        item.id === id ? { ...item, checkedIn: true } : item,
+      ),
+    );
+  }, []);
   function updateFocus(id: string) {
     setLoadingShow(false);
     const next = id.startsWith("show-") ? id : "";
@@ -215,6 +260,8 @@ export default function Organizer({
   }
   function inspect(id: string) {
     setTab("Overview");
+    onToolChange?.("Overview");
+    tourEvent("overview");
     setEventId(id);
     setDetail(true);
     setSamples(!id.startsWith("show-"));
@@ -227,6 +274,7 @@ export default function Organizer({
     setDetail(false);
 
     setTab(next);
+    onToolChange?.(next);
     setEventId(id);
     updateFocus(next === "Overview" ? "" : id);
     window.scrollTo({ top: 0 });
@@ -426,9 +474,22 @@ export default function Organizer({
               />
             ) : (
               <Scanner
-                key={current.eventId}
+                key={current.eventId + (walletTicket?.id ?? "")}
                 event={current}
                 refresh={refresh}
+                demo={demo}
+                wallet={wallet}
+                markAdmitted={markAdmitted}
+                selection={
+                  walletTicket?.eventId === current.eventId
+                    ? walletTicket
+                    : undefined
+                }
+                onPick={(item) => {
+                  setWalletTicket(item);
+                  if (item) navigate("Check-in", item.eventId);
+                }}
+                onBook={() => onBook(current.show)}
               />
             )}
           </>
@@ -521,6 +582,7 @@ function Overview({
   );
   const color = metrics[metric].color;
   function select(key: Metric) {
+    tourEvent("overview");
     setHighlight("");
     setMetric(key);
   }
@@ -1058,14 +1120,34 @@ function readQR(
   return decode(frame.data, frame.width, frame.height)?.data;
 }
 
-function Scanner({ event, refresh }: ToolProps) {
+type ScannerProps = ToolProps & {
+  demo: boolean;
+  selection?: Ticket;
+  wallet?: Ticket[];
+  onPick: (ticket?: Ticket) => void;
+  onBook: () => void;
+  markAdmitted: (id: string) => void;
+};
+const duplicateMessage = "Ticket already checked in.";
+
+function Scanner({
+  event,
+  refresh,
+  demo,
+  wallet,
+  selection,
+  onPick,
+  onBook,
+  markAdmitted,
+}: ScannerProps) {
   const video = useRef<HTMLVideoElement>(null);
   const upload = useRef<HTMLInputElement>(null);
   const [running, setRunning] = useState(false);
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [manual, setManual] = useState("");
+  const [manual, setManual] = useState(selection?.id ?? "");
+  const [lastAttempt, setLastAttempt] = useState("");
   const [recent, setRecent] = useState<
     { seat: Ticket["seat"]; time: string }[]
   >([]);
@@ -1086,11 +1168,22 @@ function Scanner({ event, refresh }: ToolProps) {
     return () => document.removeEventListener("visibilitychange", pause);
   }, [running]);
   const { eventId, sold, checkedIn, show } = event;
+  const options =
+    selection && !wallet?.some((t) => t.id === selection.id)
+      ? [selection, ...(wallet ?? [])]
+      : wallet;
+  const pass = options?.find((t) => t.id === selection?.id);
+  const duplicate = error === duplicateMessage;
+  const selectedUsed =
+    pass?.checkedIn ||
+    (!!pass &&
+      (ticket?.id === pass.id || (lastAttempt === pass.id && duplicate)));
 
   const checkIn = useCallback(
     async (ticketId: string) => {
       if (!mounted.current || checking.current || !ticketId.trim()) return;
       checking.current = true;
+      setLastAttempt(ticketId.trim());
       setTicket(null);
       setError("");
       setBusy(true);
@@ -1100,6 +1193,8 @@ function Scanner({ event, refresh }: ToolProps) {
           eventId,
         });
         setTicket(result);
+        markAdmitted(result.id);
+        tourEvent("admitted");
         setRecent((prev) =>
           [
             {
@@ -1117,12 +1212,17 @@ function Scanner({ event, refresh }: ToolProps) {
         void refresh();
       } catch (err) {
         setError(message(err));
+        if (message(err) === duplicateMessage) {
+          markAdmitted(ticketId.trim());
+          void refresh();
+          tourEvent("duplicate");
+        }
       } finally {
         setBusy(false);
         checking.current = false;
       }
     },
-    [eventId, refresh],
+    [eventId, refresh, markAdmitted],
   );
 
   useEffect(() => {
@@ -1201,157 +1301,260 @@ function Scanner({ event, refresh }: ToolProps) {
   }
 
   return (
-    <div className={s.tools}>
-      <section className={s.panel}>
-        <div className={s.row}>
-          <h2>{show.title}</h2>
-          <small>{date.format(new Date(show.date))}</small>
-        </div>
-        <div
-          className={s.camera}
-          data-state={ticket ? "accepted" : error ? "error" : "ready"}
-        >
-          {running ? (
+    <>
+      {demo && options && (
+        <div className={s.practice}>
+          {options.length ? (
             <>
-              <video ref={video} autoPlay muted playsInline />
-              <span />
+              <div className={s.passSelector}>
+                <label htmlFor="wallet-ticket">
+                  <TicketIcon size={16} />
+                  Use a wallet ticket
+                </label>
+                <div className={s.select}>
+                  <select
+                    id="wallet-ticket"
+                    value={pass?.id ?? ""}
+                    disabled={busy || running}
+                    onChange={(e) =>
+                      onPick(options.find((t) => t.id === e.target.value))
+                    }
+                  >
+                    <option value="">
+                      Select a pass for camera-free check-in
+                    </option>
+                    {options.map((t) => {
+                      const title =
+                        t.show?.title ??
+                        demoShows.find((item) => item.id === t.eventId)?.title;
+                      return (
+                        <option key={t.id} value={t.id}>
+                          {title} · {t.seat.section} {t.seat.row}
+                          {t.seat.number}
+                          {t.checkedIn ? " · Used" : ""}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <ChevronDown size={16} />
+                </div>
+              </div>
+              {pass && (
+                <>
+                  <p role="status">
+                    {lastAttempt === pass.id && duplicate
+                      ? "Duplicate blocked. Attendance didn’t increase."
+                      : selectedUsed
+                        ? "This pass has been used. Submit it again to test duplicate protection."
+                        : "Check in once, then try the same pass again. Only the first scan counts."}
+                  </p>
+                  <button
+                    type="button"
+                    className={selectedUsed ? s.secondary : s.primary}
+                    disabled={busy || running}
+                    onClick={() => void checkIn(pass.id)}
+                  >
+                    {selectedUsed ? (
+                      <RefreshCw size={16} />
+                    ) : (
+                      <Check size={17} />
+                    )}
+                    {busy
+                      ? "Verifying…"
+                      : selectedUsed
+                        ? "Try duplicate"
+                        : "Check in"}
+                  </button>
+                </>
+              )}
             </>
-          ) : ticket ? (
-            <div className={s.admitted} role="status">
-              <CircleCheck size={58} />
-              <h2>Checked in</h2>
-              <p>{show.title}</p>
-              <b>
-                {ticket.seat.section} · Row {ticket.seat.row} · Seat{" "}
-                {ticket.seat.number}
-              </b>
-            </div>
-          ) : error ? (
-            <div className={s.rejected} role="alert">
-              <CircleAlert size={52} />
-              <h2>
-                {error.startsWith("Camera")
-                  ? "Camera unavailable"
-                  : "Check-in failed"}
-              </h2>
-              <p>
-                {error.startsWith("Camera")
-                  ? "Allow camera access on HTTPS or localhost, or upload a QR image."
-                  : error}
-              </p>
-              <button
-                className={s.secondary}
-                onClick={() => {
-                  setError("");
-                  setManual("");
-                }}
-              >
-                Try again
-              </button>
-            </div>
           ) : (
-            <div role="status">
-              <ScanLine size={54} />
-              <h2>{busy ? "Verifying ticket…" : "Scan a ticket"}</h2>
-              <p>Scanning a valid code checks the guest in.</p>
-            </div>
+            <>
+              <div>
+                <strong>No camera needed</strong>
+                <p>
+                  Book a seat and confirm a demo order, then choose Try check-in
+                  in My tickets.
+                </p>
+              </div>
+              <button
+                type="button"
+                className={s.secondary}
+                disabled={running || busy}
+                onClick={onBook}
+              >
+                Get a demo ticket <ArrowRight size={15} />
+              </button>
+            </>
           )}
         </div>
-        <div className={s.actions}>
-          <button
-            className={s.primary}
-            disabled={busy}
-            onClick={() => {
-              setTicket(null);
-              setError("");
-              setRunning(!running);
-            }}
-          >
-            <Camera size={17} />
-            {running ? "Stop camera" : "Start camera"}
-          </button>
-          <button
-            className={s.secondary}
-            disabled={running || busy}
-            onClick={() => upload.current?.click()}
-          >
-            <Upload size={17} />
-            Upload QR
-          </button>
-          <input
-            type="file"
-            accept="image/*"
-            hidden
-            ref={upload}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) void scanFile(file);
-              e.target.value = "";
-            }}
-          />
-        </div>
-        {recent.length > 0 && (
-          <div className={s.recent}>
-            <h3>Recent check-ins on this device</h3>
-            {recent.map(({ seat, time }) => (
-              <div className={s.row} key={seat.id}>
-                <span>
-                  <Check size={16} /> {seat.section} · {seat.row}
-                  {seat.number}
-                </span>
-                <small>{time}</small>
-              </div>
-            ))}
+      )}
+      <div className={s.tools}>
+        <section className={s.panel}>
+          <div className={s.row}>
+            <h2>{show.title}</h2>
+            <small>{date.format(new Date(show.date))}</small>
           </div>
-        )}
-      </section>
-      <section className={s.panel}>
-        <div className={s.row}>
-          <h2>Attendance</h2>
-          <strong>{percent(checkedIn, sold)}%</strong>
-        </div>
-        <div className={s.attendance}>
-          <strong>{checkedIn}</strong> of {sold} checked in
-        </div>
-        <div className={s.progress}>
           <div
-            style={{
-              background: "#6ad7b1",
-              width: percent(checkedIn, sold) + "%",
-            }}
-          />
-        </div>
-        <p>{sold - checkedIn} ticket holders remaining</p>
-        <hr />
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (running || busy) return;
-            void checkIn(manual);
-          }}
-        >
-          <h2>Manual check-in</h2>
-          <label>
-            Ticket ID
-            <input
-              disabled={running || busy}
-              autoComplete="off"
-              value={manual}
-              onChange={(e) => setManual(e.target.value)}
-              placeholder="Paste ticket ID"
-              required
-            />
-          </label>
-          <button
-            className={s.secondary}
-            disabled={running || busy || !manual.trim()}
+            className={s.camera}
+            data-state={ticket ? "accepted" : error ? "error" : "ready"}
           >
-            <Check size={17} />
-            Check in
-          </button>
-        </form>
-      </section>
-    </div>
+            {running ? (
+              <>
+                <video ref={video} autoPlay muted playsInline />
+                <span />
+              </>
+            ) : ticket ? (
+              <div className={s.admitted} role="status">
+                <CircleCheck size={58} />
+                <h2>Checked in</h2>
+                <p>{show.title}</p>
+                <b>
+                  {ticket.seat.section} · Row {ticket.seat.row} · Seat{" "}
+                  {ticket.seat.number}
+                </b>
+              </div>
+            ) : error ? (
+              <div className={s.rejected} role="alert">
+                <CircleAlert size={52} />
+                <h2>
+                  {error.startsWith("Camera")
+                    ? "Camera unavailable"
+                    : duplicate
+                      ? "Duplicate blocked"
+                      : "Check-in failed"}
+                </h2>
+                <p>
+                  {error.startsWith("Camera")
+                    ? "Allow camera access on HTTPS or localhost, or upload a QR image."
+                    : duplicate
+                      ? "Ticket already checked in. No second entry was recorded."
+                      : error}
+                </p>
+                <button
+                  className={s.secondary}
+                  onClick={() => {
+                    setError("");
+                    setManual("");
+                  }}
+                >
+                  Try again
+                </button>
+              </div>
+            ) : (
+              <div role="status">
+                <ScanLine size={54} />
+                <h2>
+                  {busy
+                    ? "Verifying ticket…"
+                    : pass
+                      ? "Wallet ticket selected"
+                      : "Scan a ticket"}
+                </h2>
+                <p>
+                  {pass
+                    ? `${pass.seat.section} · Row ${pass.seat.row} · Seat ${pass.seat.number}`
+                    : "Scanning a valid code checks the guest in."}
+                </p>
+              </div>
+            )}
+          </div>
+          <div className={s.actions}>
+            <button
+              className={s.primary}
+              disabled={busy}
+              onClick={() => {
+                setTicket(null);
+                setError("");
+                setRunning(!running);
+              }}
+            >
+              <Camera size={17} />
+              {running ? "Stop camera" : "Start camera"}
+            </button>
+            <button
+              className={s.secondary}
+              disabled={running || busy}
+              onClick={() => upload.current?.click()}
+            >
+              <Upload size={17} />
+              Upload QR
+            </button>
+            <input
+              type="file"
+              accept="image/*"
+              hidden
+              ref={upload}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void scanFile(file);
+                e.target.value = "";
+              }}
+            />
+          </div>
+          {recent.length > 0 && (
+            <div className={s.recent}>
+              <h3>Recent check-ins on this device</h3>
+              {recent.map(({ seat, time }) => (
+                <div className={s.row} key={seat.id}>
+                  <span>
+                    <Check size={16} /> {seat.section} · {seat.row}
+                    {seat.number}
+                  </span>
+                  <small>{time}</small>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+        <section className={s.panel}>
+          <div className={s.row}>
+            <h2>Attendance</h2>
+            <strong>{percent(checkedIn, sold)}%</strong>
+          </div>
+          <div className={s.attendance}>
+            <strong>{checkedIn}</strong> of {sold} checked in
+          </div>
+          <div className={s.progress}>
+            <div
+              style={{
+                background: "#6ad7b1",
+                width: percent(checkedIn, sold) + "%",
+              }}
+            />
+          </div>
+          <p>{sold - checkedIn} ticket holders remaining</p>
+          <hr />
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (running || busy) return;
+              void checkIn(manual);
+            }}
+          >
+            <h2>Manual check-in</h2>
+            <label>
+              Ticket ID
+              <input
+                disabled={running || busy}
+                autoComplete="off"
+                value={manual}
+                onChange={(e) => setManual(e.target.value)}
+                placeholder="Paste ticket ID"
+                required
+              />
+            </label>
+            <button
+              className={s.secondary}
+              disabled={running || busy || !manual.trim()}
+            >
+              <Check size={17} />
+              {demo && pass ? "Submit ticket ID" : "Check in"}
+            </button>
+          </form>
+        </section>
+      </div>
+    </>
   );
 }
 
@@ -1536,6 +1739,7 @@ function Builder({ event, refresh }: ToolProps) {
   }
   function edit(next: Block[], id = block.id, remember = true) {
     if (busy || JSON.stringify(blocks) === JSON.stringify(next)) return;
+    if (remember) tourEvent("edited");
     if (remember)
       setPast((history) => [
         ...history.slice(-49),

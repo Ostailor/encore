@@ -15,10 +15,15 @@ import { layout } from "@/db/layout";
 import { api } from "@/lib/api";
 import { shows } from "@/lib/shows";
 import type { Block, Show } from "@/lib/types";
+import { TourGuide } from "./TourGuide";
 import { Overlay } from "./ShowDetails";
 import s from "./CreateShow.module.css";
 
-type Props = { onClose: () => void; onPublished: (show: Show) => void };
+type Props = {
+  guided?: boolean;
+  onClose: () => void;
+  onPublished: (show: Show) => void;
+};
 const categories = [...new Set(shows.map((show) => show.category))];
 const sizes = [
   { name: "Studio", seats: 24 },
@@ -73,7 +78,7 @@ function displayDate(value: string) {
   );
 }
 
-export default function CreateShow({ onClose, onPublished }: Props) {
+export default function CreateShow({ onClose, onPublished, guided }: Props) {
   const [title, setTitle] = useState("Neon Afterglow");
   const [subtitle, setSubtitle] = useState("One night in Brooklyn");
   const [category, setCategory] = useState("Concerts");
@@ -153,6 +158,12 @@ export default function CreateShow({ onClose, onPublished }: Props) {
             <X size={19} />
           </button>
         </header>
+        {guided && (
+          <TourGuide
+            disabled={pending}
+            hint="Keep the sample details and select Publish event to get a shared seat map and a guest link."
+          />
+        )}
         <div className={s.scroll}>
           <fieldset className={s.fields} disabled={pending}>
             <label className={s.wide}>

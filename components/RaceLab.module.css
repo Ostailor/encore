@@ -646,3 +646,86 @@
     font-size: 37px;
   }
 }
+.guided.lab {
+  padding-top: 20px;
+}
+.guided .kicker {
+  display: none;
+}
+.guided .top h1 {
+  font-size: 27px;
+}
+.guided .top {
+  margin-bottom: 18px;
+}
+.guided .launch {
+  box-shadow: 0 0 0 4px #ff562c23;
+}
+.guided .instrument {
+  scroll-margin-top: 85px;
+}
+@media (max-width: 780px) {
+  .guided.lab {
+    padding-top: 12px;
+  }
+  .guided .top h1 {
+    font-size: 21px;
+  }
+  .guided .top {
+    margin-bottom: 11px;
+  }
+  .guided .top a {
+    max-width: none;
+  }
+  .guided .arena {
+    width: min(73%, 225px, 27dvh);
+  }
+  .guided .controls {
+    padding: 13px 17px;
+  }
+  .guided .controls p {
+    margin: 9px 0 13px;
+  }
+  .guided .launch {
+    height: 43px;
+  }
+}
+@media (min-width: 580px) and (max-width: 780px) {
+  .guided .instrument {
+    display: grid;
+    grid-template-columns: 0.94fr 1.06fr;
+  }
+  .guided .display {
+    height: 100%;
+    border-right: 1px solid #ffffff16;
+    border-bottom: none;
+  }
+  .guided .arena {
+    width: 100%;
+  }
+  .guided .legend {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .guided .scenarios {
+    gap: 5px;
+  }
+  .guided .scenarios button {
+    font-size: 11px;
+    padding: 11px 2px;
+  }
+}
+@media (max-height: 820px) and (min-width: 781px) {
+  .guided .arena {
+    max-width: 325px;
+  }
+  .guided .controls {
+    padding-block: 17px;
+  }
+  .guided .controls p {
+    margin: 12px 0;
+  }
+  .guided .runActions {
+    margin: 16px 0;
+  }
+}

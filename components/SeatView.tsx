@@ -245,11 +245,13 @@ function drawArena(
 }
 
 export default function SeatView({
+  guided,
   seats,
   chosen,
   show,
   close,
 }: {
+  guided?: boolean;
   seats: Seat[];
   chosen: Seat[];
   show: Show;
@@ -294,10 +296,20 @@ export default function SeatView({
       aria-label="Seat preview"
     >
       <header>
-        <h2>View from your seat</h2>
-        <button className={s.round} aria-label="Close preview" onClick={close}>
-          <X size={18} />
-        </button>
+        <h2>{guided ? "Seat view" : "View from your seat"}</h2>
+        {guided ? (
+          <button className={s.backToSeats} onClick={close}>
+            <ArrowLeft size={16} /> Back to seats
+          </button>
+        ) : (
+          <button
+            className={s.round}
+            aria-label="Close preview"
+            onClick={close}
+          >
+            <X size={18} />
+          </button>
+        )}
       </header>
       <canvas
         ref={canvas}
@@ -363,8 +375,9 @@ export default function SeatView({
         </button>
       </div>
       <p>
-        Drag to look around. This is a simulated view based on the seating plan.
-        Actual sightlines may vary.
+        {guided
+          ? "Drag to look around this simulated view, then choose Back to seats."
+          : "Drag to look around. This is a simulated view based on the seating plan. Actual sightlines may vary."}
       </p>
     </dialog>
   );

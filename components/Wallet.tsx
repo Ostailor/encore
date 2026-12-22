@@ -15,12 +15,15 @@ import {
   Maximize2,
   QrCode,
   RefreshCw,
+  ScanLine,
   Ticket as TicketIcon,
   X,
 } from "lucide-react";
 import { shows, formatDate } from "@/lib/shows";
-import { api } from "@/lib/api";
+import { api, guestTab, session } from "@/lib/api";
 import { useLive, rememberChannel } from "@/lib/live";
+import { TourGuide } from "./TourGuide";
+import { tourEvent } from "@/lib/tour";
 import type { Show, Ticket } from "@/lib/types";
 import s from "./Wallet.module.css";
 
@@ -43,6 +46,7 @@ const locationOf = (show: Show) => show.venue + " · " + show.city;
 const seatOf = ({ seat }: Ticket) =>
   seat.section + " · Row " + seat.row + " · Seat " + seat.number;
 const quantity = (n: number) => n + " ticket" + (n === 1 ? "" : "s");
+const canScan = (t: Ticket) => !t.show?.published || t.show.owned;
 
 function download(href: string, name: string) {
   const a = document.createElement("a");
@@ -521,22 +525,34 @@ function Collection({
   paid,
   onCancel,
   onWatch,
+  onCurrent,
+  onScan,
+  guided,
 }: {
   items: Ticket[];
   paid: string;
   onCancel: (t: Ticket) => void;
   onWatch: (id: string) => void;
+  onCurrent: (id: string) => void;
+  onScan?: (ticket: Ticket) => void;
+  guided: boolean;
 }) {
   const [id, setId] = useState("");
   const [present, setPresent] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
   const orders = ordersOf(items, paid);
   const all = orders.flat();
-  const current = all.find((t) => t.id === id) ?? all[0];
+  const recommended = guided
+    ? (all.find((t) => t.eventId === "pulse" && !t.checkedIn) ??
+      all.find((t) => !t.checkedIn && canScan(t)) ??
+      all.find(canScan))
+    : undefined;
+  const current = all.find((t) => t.id === id) ?? recommended ?? all[0];
   useEffect(() => {
+    onCurrent(current.id);
     onWatch(current.show?.published ? current.eventId : "");
     return () => onWatch("");
-  }, [current.eventId, onWatch]);
+  }, [current.eventId, current.id, onWatch, onCurrent]);
   const index = all.indexOf(current);
   const step = (n: number) =>
     setId(all[(index + n + all.length) % all.length].id);
@@ -616,6 +632,25 @@ function Collection({
           <h1>My tickets</h1>
           {pager}
         </div>
+        {onScan && canScan(current) && (
+          <button
+            type="button"
+            aria-label="Try check-in"
+            className={s.tryScan}
+            onClick={() => onScan(current)}
+          >
+            <ScanLine size={19} />
+            <span>
+              <strong>Try check-in</strong>
+              <small>
+                {current.checkedIn
+                  ? "See why a second scan is rejected."
+                  : "Use this pass at the gate. No camera needed."}
+              </small>
+            </span>
+            <ArrowRight size={17} />
+          </button>
+        )}
         <Pass
           ticket={current}
           key={current.id}
@@ -623,6 +658,7 @@ function Collection({
             // Keep the displayed QR stable even if another checkout settles.
             setId(current.id);
             setPresent(true);
+            tourEvent("presented");
           }}
         />
         {current.show?.published && !current.checkedIn && (
@@ -644,7 +680,7 @@ function Collection({
   );
 }
 
-function Empty({ explore }: { explore: () => void }) {
+function Empty({ explore, guided }: { explore: () => void; guided: boolean }) {
   return (
     <div className={s.empty}>
       <div className={s.stack} aria-hidden="true">
@@ -660,7 +696,7 @@ function Empty({ explore }: { explore: () => void }) {
       <h1>My tickets</h1>
       <p>After checkout, your entry passes will appear here in this browser.</p>
       <button className="primary" onClick={explore}>
-        Discover events
+        {guided ? "Book a demo ticket" : "Discover events"}
         <ArrowRight size={18} />
       </button>
     </div>
@@ -670,11 +706,25 @@ function Empty({ explore }: { explore: () => void }) {
 export default function Wallet({
   explore,
   paid,
+  onScan,
+  guided = false,
 }: {
   explore: () => void;
   paid: string;
+  onScan?: (ticket: Ticket) => void;
+  guided?: boolean;
 }) {
   const [items, setItems] = useState<Ticket[]>();
+  const [activeId, onCurrent] = useState("");
+  const selected = items?.find((t) => t.id === activeId);
+  const eligible = !!selected && canScan(selected);
+  const [demo, setDemo] = useState(false);
+  useEffect(() => {
+    if (guestTab()) return;
+    void session()
+      .then((state) => setDemo(state.demo))
+      .catch(() => {});
+  }, []);
   // Subscribe to the currently presented pass. The regular wallet refresh
   // still reconciles changes to tickets from any other event.
   const [watchId, setWatchId] = useState("");
@@ -745,82 +795,109 @@ export default function Wallet({
   }, [pending, delayed, retry]);
   const waiting = offline || pending || !items;
   return (
-    <main className={"wrap " + s.wallet}>
-      {returning && (
-        <Overlay
-          className={s.exportSheet}
-          title="Cancel this ticket?"
-          close={() => {
-            if (!working) setReturning(undefined);
-          }}
-        >
-          <div className={s.confirm}>
-            <h2>Cancel this ticket?</h2>
-            <p>
-              <strong>{returning.show?.title}</strong>
-              <br />
-              {seatOf(returning)}
-            </p>
-            <p>
-              The QR code will stop working and someone else can book this seat.
-              This was a demo order, so no money will move.
-            </p>
-            {failure && <p role="alert">{failure}</p>}
-            <button disabled={working} className="primary" onClick={cancel}>
-              {working ? "Cancelling…" : "Confirm cancellation"}
-            </button>
-            <button disabled={working} onClick={() => setReturning(undefined)}>
-              Keep ticket
+    <>
+      {guided && (
+        <TourGuide
+          hint={
+            !items
+              ? "Loading your passes…"
+              : !items.length
+                ? "No ticket yet? Choose Book a demo ticket to start at the seat map."
+                : !eligible
+                  ? "Only the host can scan this invitation. Select a sample pass or book one in the previous step."
+                  : selected.checkedIn
+                    ? "This pass is already used. Select Try check-in to test duplicate protection."
+                    : "Open “Show ticket” to see the QR code. Then choose “Try check-in” to admit this pass."
+          }
+          done={eligible}
+          onNext={onScan && eligible ? () => onScan(selected) : undefined}
+        />
+      )}
+      <main className={"wrap " + s.wallet} data-tour={guided}>
+        {returning && (
+          <Overlay
+            className={s.exportSheet}
+            title="Cancel this ticket?"
+            close={() => {
+              if (!working) setReturning(undefined);
+            }}
+          >
+            <div className={s.confirm}>
+              <h2>Cancel this ticket?</h2>
+              <p>
+                <strong>{returning.show?.title}</strong>
+                <br />
+                {seatOf(returning)}
+              </p>
+              <p>
+                The QR code will stop working and someone else can book this
+                seat. This was a demo order, so no money will move.
+              </p>
+              {failure && <p role="alert">{failure}</p>}
+              <button disabled={working} className="primary" onClick={cancel}>
+                {working ? "Cancelling…" : "Confirm cancellation"}
+              </button>
+              <button
+                disabled={working}
+                onClick={() => setReturning(undefined)}
+              >
+                Keep ticket
+              </button>
+            </div>
+          </Overlay>
+        )}
+        {returned && (
+          <div className={s.notice} role="status">
+            <span>
+              {seatOf(returned)} cancelled. The seat has been released.
+            </span>
+            <a href={"/?show=" + returned.eventId}>View seats</a>
+            <button onClick={() => setReturned(undefined)} aria-label="Dismiss">
+              <X size={16} />
             </button>
           </div>
-        </Overlay>
-      )}
-      {returned && (
-        <div className={s.notice} role="status">
-          <span>{seatOf(returned)} cancelled. The seat has been released.</span>
-          <a href={"/?show=" + returned.eventId}>View seats</a>
-          <button onClick={() => setReturned(undefined)} aria-label="Dismiss">
-            <X size={16} />
-          </button>
-        </div>
-      )}
-      {waiting && (
-        <div className={s.notice} role="status">
-          <span>
-            {offline
-              ? "Cannot refresh passes. Retrying automatically."
-              : pending
-                ? delayed
-                  ? "No tickets received for this payment yet. Check your payment status before ordering again."
-                  : "Waiting for payment confirmation…"
-                : "Loading your tickets…"}
-          </span>
-          {(offline || delayed) && (
-            <button type="button" onClick={() => setRetry((n) => n + 1)}>
-              <RefreshCw size={15} />
-              Retry
-            </button>
-          )}
-          {pending && delayed && (
-            <button type="button" onClick={() => setDismissed(paid)}>
-              Dismiss
-            </button>
-          )}
-        </div>
-      )}
-      {items && items.length > 0 ? (
-        <Collection
-          items={items}
-          onWatch={setWatchId}
-          paid={paid}
-          onCancel={(t) => {
-            setFailure("");
-            setReturning(t);
-          }}
-        />
-      ) : (
-        !waiting && <Empty explore={explore} />
-      )}
-    </main>
+        )}
+        {waiting && (
+          <div className={s.notice} role="status">
+            <span>
+              {offline
+                ? "Cannot refresh passes. Retrying automatically."
+                : pending
+                  ? delayed
+                    ? "No tickets received for this payment yet. Check your payment status before ordering again."
+                    : "Waiting for payment confirmation…"
+                  : "Loading your tickets…"}
+            </span>
+            {(offline || delayed) && (
+              <button type="button" onClick={() => setRetry((n) => n + 1)}>
+                <RefreshCw size={15} />
+                Retry
+              </button>
+            )}
+            {pending && delayed && (
+              <button type="button" onClick={() => setDismissed(paid)}>
+                Dismiss
+              </button>
+            )}
+          </div>
+        )}
+        {items && items.length > 0 ? (
+          <Collection
+            items={items}
+            guided={guided}
+            onScan={demo ? onScan : undefined}
+            onWatch={setWatchId}
+            onCurrent={onCurrent}
+            paid={paid}
+            onCancel={(t) => {
+              setFailure("");
+              setReturning(t);
+            }}
+          />
+        ) : (
+          !waiting && <Empty explore={explore} guided={guided} />
+        )}
+      </main>
+    </>
   );
 }

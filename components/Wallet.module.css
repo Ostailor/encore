@@ -828,3 +828,94 @@
   color: #ff987b;
   white-space: nowrap;
 }
+
+.tryScan {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 12px 17px;
+  width: 100%;
+  margin-bottom: 16px;
+  text-align: left;
+  color: #ff916f;
+  background: linear-gradient(115deg, #ff60391a, #ff653509), #18181c;
+  border: 1px solid #ff714449;
+  border-radius: 16px;
+}
+.tryScan:hover {
+  border-color: #ff814f98;
+  background-color: #271f20;
+}
+.tryScan span {
+  flex: 1;
+  display: grid;
+  gap: 3px;
+}
+.tryScan strong {
+  color: #fff;
+  font-weight: 800;
+  font-size: 14px;
+}
+.tryScan small {
+  font-size: 12px;
+  font-weight: 550;
+  color: #d5c6c3;
+  line-height: 1.35;
+}
+@media (max-width: 480px) {
+  .tryScan {
+    gap: 10px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+  }
+  .tryScan small {
+    font-size: 11px;
+  }
+}
+
+.wallet[data-tour="true"] {
+  padding-top: 20px;
+}
+.wallet[data-tour="true"] .stage {
+  scroll-margin-top: 92px;
+}
+@media (min-width: 801px) {
+  .wallet[data-tour="true"] .stage {
+    top: 92px;
+  }
+}
+@media (max-height: 855px) {
+  .wallet[data-tour="true"] .art {
+    height: 120px;
+    padding-top: 16px;
+  }
+  .wallet[data-tour="true"] .info {
+    padding-block: 8px 12px;
+  }
+  .wallet[data-tour="true"] .seats {
+    padding-top: 10px;
+    margin-top: 12px;
+  }
+  .wallet[data-tour="true"] .tryScan {
+    margin-bottom: 10px;
+    padding-block: 8px;
+  }
+  .wallet[data-tour="true"] .ticket {
+    --stub: 162px;
+  }
+  .wallet[data-tour="true"] .stub {
+    padding-block: 10px;
+  }
+  .wallet[data-tour="true"] .openCode {
+    max-width: 134px;
+  }
+  .wallet[data-tour="true"] .passHead .pager {
+    margin-bottom: 6px;
+  }
+  .wallet[data-tour="true"] .passHead {
+    margin-bottom: 8px;
+  }
+  .wallet[data-tour="true"] .entry button {
+    min-height: 36px;
+  }
+}
