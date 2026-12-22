@@ -146,3 +146,19 @@
   color: #91fcd8;
   font-size: 20px;
 }
+@media (max-width: 600px) {
+  .wallet {
+    padding-top: 24px;
+  }
+  .wallet h1 {
+    font-size: 32px;
+    letter-spacing: -1.4px;
+  }
+  .wallet > p {
+    margin: 5px 0 20px;
+    font-size: 14px;
+  }
+  .art {
+    height: 166px;
+  }
+}
