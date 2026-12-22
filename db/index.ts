@@ -15,6 +15,7 @@ export const connection = (globalDB.encoreConnection ??= postgres(
   process.env.DATABASE_URL ?? "",
   {
     prepare: false,
+    connect_timeout: 5,
     max: Number(process.env.ENCORE_DB_POOL ?? 12),
     idle_timeout: 20,
     onnotice: () => {},
@@ -27,6 +28,9 @@ export async function close() {
 export async function migrate() {
   await connection.unsafe(
     await readFile("db/20261222001258_inventory.sql", "utf8"),
+  );
+  await connection.unsafe(
+    await readFile("db/20261222011935_showcase.sql", "utf8"),
   );
 }
 export async function seed() {
@@ -345,7 +349,7 @@ export async function checkIn(
     throw new InventoryError("Ticket already checked in.");
   throw new InventoryError("Invalid ticket for this event.");
 }
-export async function stats(): Promise<Stats[]> {
+export async function stats(ids = shows.map((s) => s.id)): Promise<Stats[]> {
   const rows = await db
     .select({
       eventId: events.id,
@@ -357,17 +361,16 @@ export async function stats(): Promise<Stats[]> {
     })
     .from(events)
     .leftJoin(sales, eq(sales.eventId, events.id))
-    .where(
-      inArray(
-        events.id,
-        shows.map((s) => s.id),
-      ),
-    )
+    .where(inArray(events.id, ids))
     .groupBy(events.id);
-  return shows.flatMap((show) =>
+  return shows.flatMap((show, i) =>
     rows
-      .filter((row) => row.eventId === show.id)
-      .map((row) => ({ ...row, capacity: expand(row.blocks).length })),
+      .filter((row) => row.eventId === ids[i])
+      .map((row) => ({
+        ...row,
+        eventId: show.id,
+        capacity: expand(row.blocks).length,
+      })),
   );
 }
 

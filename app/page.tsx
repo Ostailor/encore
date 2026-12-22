@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { shows, formatDate } from "@/lib/shows";
 import type { Show, Listing } from "@/lib/types";
-import { api } from "@/lib/api";
+import { api, session } from "@/lib/api";
 import ShowDetails, { Overlay } from "@/components/ShowDetails";
 const Lab = dynamic(() => import("@/components/RaceLab"));
 const Booking = dynamic(() => import("@/components/Booking"));
@@ -82,6 +82,11 @@ export default function Home() {
     [mobileSearch, setMobileSearch] = useState(false),
     [paid, setPaid] = useState("");
   const [listings, setListings] = useState<Record<string, Listing>>({});
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    if (process.env.NEXT_PUBLIC_SHOWCASE === "true")
+      void session().then((state) => setOffline(!!state.offline));
+  }, []);
   const [preview, setPreview] = useState<Show>();
   const [agenda, setAgenda] = useState(false);
   const touch = useRef(0);
@@ -93,7 +98,9 @@ export default function Home() {
   useEffect(() => {
     if ((tab !== 0 && tab !== 2) || booking) return;
     refresh();
-    const timer = setInterval(refresh, 12000);
+    const timer = setInterval(() => {
+      if (!document.hidden) refresh();
+    }, 20000);
     window.addEventListener("focus", refresh);
     return () => {
       clearInterval(timer);
@@ -350,7 +357,7 @@ export default function Home() {
               className="avatar"
               onClick={() => toggle("profile")}
             >
-              OT
+              {process.env.NEXT_PUBLIC_SHOWCASE === "true" ? "G" : "OT"}
             </button>
             {menu === "profile" && (
               <div className="popover">
@@ -373,6 +380,12 @@ export default function Home() {
           </div>
         </div>
       </header>
+      {offline && (
+        <div className="offline-label" role="status">
+          Browser demo · Changes stay on this device while the hosted database
+          is unavailable.
+        </div>
+      )}
       {hero && (
         <section
           className="hero"

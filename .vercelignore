@@ -1,0 +1,10 @@
+.local
+.env*
+output
+.playwright-cli
+.github
+docs/screenshots
+*.log
+*.tsbuildinfo
+node_modules
+.next

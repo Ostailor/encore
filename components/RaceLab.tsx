@@ -24,6 +24,7 @@ import {
   type Proof,
   type Frame,
 } from "@/lib/lab";
+import { session } from "@/lib/api";
 import benchmark from "@/docs/load.json";
 import s from "./RaceLab.module.css";
 
@@ -215,6 +216,7 @@ export default function RaceLab() {
   const [kind, setKind] = useState<Scenario>("hot");
   const [buyers, setBuyers] = useState(1000);
   const [outcomes, setOutcomes] = useState<Outcome[]>([]);
+  const [recorded, setRecorded] = useState(false);
   const [proof, setProof] = useState<Proof>();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -254,17 +256,44 @@ export default function RaceLab() {
     setProgress(1);
     setPlaying(false);
     setError("");
+    setRecorded(false);
+  }
+  async function recordedRun() {
+    const res = await fetch("/traces/" + kind + "-" + buyers + ".json");
+    if (!res.ok) throw Error("Recording unavailable.");
+    const trace = (await res.json()) as {
+      proof: Proof;
+      results: [number, number, number, string][];
+    };
+    setOutcomes(
+      trace.results.map(([buyer, ms, won, seats]) => ({
+        buyer,
+        ms,
+        result: won ? "won" : "conflict",
+        seats: seats.split(","),
+      })),
+    );
+    setProof(trace.proof);
+    setRecorded(true);
+    setProgress(0);
+    setPlaying(true);
   }
   async function start() {
     if (busy) return;
     reset();
     setBusy(true);
     try {
+      if ((await session()).offline) return await recordedRun();
       const res = await fetch("/api/race", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ kind, buyers }),
       });
+      if (
+        process.env.NEXT_PUBLIC_SHOWCASE === "true" &&
+        [429, 503, 504].includes(res.status)
+      )
+        return await recordedRun();
       if (!res.ok) throw Error((await res.json()).error);
       const stream = res.body!.pipeThrough(new TextDecoderStream()).getReader();
       let buf = "",
@@ -306,9 +335,12 @@ export default function RaceLab() {
   }, [playing]);
   function save() {
     const url = URL.createObjectURL(
-      new Blob([JSON.stringify({ kind, buyers, proof, outcomes }, null, 2)], {
-        type: "application/json",
-      }),
+      new Blob(
+        [JSON.stringify({ kind, buyers, recorded, proof, outcomes }, null, 2)],
+        {
+          type: "application/json",
+        },
+      ),
     );
     const a = document.createElement("a");
     a.href = url;
@@ -351,7 +383,7 @@ export default function RaceLab() {
             </span>
             <span>
               <Database size={14} />
-              PostgreSQL
+              {recorded ? "Recorded PostgreSQL run" : "PostgreSQL"}
             </span>
           </div>
           <Arena
@@ -427,6 +459,12 @@ export default function RaceLab() {
               </button>
             )}
           </div>
+          {recorded && (
+            <p className={s.caption} role="status">
+              Live capacity is unavailable. Replaying a recorded local database
+              run with these settings.
+            </p>
+          )}
           {error ? (
             <p role="alert" className={s.error}>
               {error}

@@ -1,3 +1,12 @@
+import {
+  showcase,
+  venueId,
+  venueIds,
+  suffixFor,
+  visibleId,
+  visit,
+  admitRun,
+} from "@/db/showcase";
 import { runRace, sectionStats, listings } from "@/db/runs";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
@@ -17,13 +26,14 @@ async function identity() {
   const [id, role, signature] = (jar.get("encore")?.value || "").split(".");
   const valid = id && signature && equal(signature, sign(id + "." + role));
   const userId = valid ? id : randomUUID();
-  const admin = (valid && role === "staff") || process.env.DEMO_MODE === "true";
+  const admin =
+    showcase || (valid && role === "staff") || process.env.DEMO_MODE === "true";
   function save(staff: boolean) {
     const data = userId + "." + (staff ? "staff" : "guest");
     jar.set("encore", data + "." + sign(data), {
       httpOnly: true,
       path: "/",
-      secure: process.env.APP_URL?.startsWith("https:"),
+      secure: showcase || process.env.APP_URL?.startsWith("https:"),
       sameSite: "lax",
       maxAge: 60 * 60 * 24 * 30,
     });
@@ -43,6 +53,7 @@ export async function POST(
   if (!req.headers.get("content-type")?.startsWith("application/json"))
     return fail("Expected JSON.");
   const { userId, admin, save } = await identity();
+  const suffix = suffixFor(userId);
   const { action } = await params;
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") return fail("Invalid request.");
@@ -55,12 +66,15 @@ export async function POST(
   try {
     switch (action) {
       case "session":
+        if (showcase) await db.connection`select 1 from encore.events limit 1`;
         return ok({
-          stripe: !!process.env.STRIPE_SECRET_KEY,
+          stripe: !showcase && !!process.env.STRIPE_SECRET_KEY,
+          suffix,
           admin,
-          demo: process.env.DEMO_MODE === "true",
+          demo: showcase || process.env.DEMO_MODE === "true",
         });
       case "login":
+        if (showcase) return fail("Not available in the demo.", 403);
         if (!(await limitLogin())) return fail("Try again in one minute.", 429);
         if (
           !process.env.ORGANIZER_PASSWORD ||
@@ -74,12 +88,27 @@ export async function POST(
         save(false);
         return ok(null);
       case "listings":
-        return ok(await listings(userId));
+        return ok(await listings(userId, suffix));
       case "prices":
         return ok(await db.startingPrices());
       case "tickets":
-        return ok(await db.tickets(userId));
+        return ok(
+          (await db.tickets(userId)).map((ticket) => ({
+            ...ticket,
+            eventId: visibleId(ticket.eventId),
+          })),
+        );
       case "race":
+        if (showcase) {
+          if (
+            !["hot", "overlap", "sellout"].includes(body.kind) ||
+            ![100, 500, 1000].includes(body.buyers)
+          )
+            return fail("Invalid race.");
+          if (!(await admitRun(userId)))
+            return fail("Live capacity reached. Please try again later.", 429);
+          return runRace(body.kind, body.buyers);
+        }
         if (
           !admin ||
           process.env.DEMO_MODE !== "true" ||
@@ -91,21 +120,34 @@ export async function POST(
         return runRace(body.kind, body.buyers);
       case "leave":
         if (!show?.demand) return fail("Invalid queue.");
-        await leaveQueue(show.id, userId);
+        if (showcase) await visit(show.id, userId, "leave");
+        else await leaveQueue(show.id, userId);
         return ok(null);
       case "queue":
         if (!show?.demand) return fail("Invalid queue.");
-        return ok(await queue(show.id, userId));
+        return ok(
+          showcase
+            ? await visit(show.id, userId, "queue")
+            : await queue(show.id, userId),
+        );
       case "seats":
       case "reserve":
         if (!show) return fail("Unknown event.");
-        if (show.demand && !(await admitted(show.id, userId)))
+        if (
+          show.demand &&
+          !(showcase
+            ? (await visit(show.id, userId, "check")).admitted
+            : await admitted(show.id, userId))
+        )
           return fail("Please rejoin the waiting room.", 403);
-        if (action === "seats")
-          return ok({
-            ...(await db.getSeats(show.id, userId)),
-            serverNow: Date.now(),
-          });
+        if (action === "seats") {
+          const snapshot = await db.getSeats(
+            await venueId(show.id, suffix),
+            userId,
+          );
+          if (snapshot.hold) snapshot.hold.eventId = show.id;
+          return ok({ ...snapshot, serverNow: Date.now() });
+        }
         if (
           !Array.isArray(seatIds) ||
           !seatIds.length ||
@@ -114,10 +156,22 @@ export async function POST(
           !uuid(key)
         )
           return fail("Choose up to six seats.");
-        return ok(await db.reserve(show.id, userId, seatIds, key));
+        return ok({
+          ...(await db.reserve(
+            await venueId(show.id, suffix, true),
+            userId,
+            seatIds,
+            key,
+          )),
+          eventId: show.id,
+        });
       case "checkout":
       case "release":
         if (!uuid(id)) return fail("Invalid hold.");
+        if (action === "checkout" && showcase) {
+          await db.fulfill(id, userId);
+          return ok({});
+        }
         if (action === "checkout") return ok(await checkout(id, userId));
         await db.release(id, userId);
         return ok(null);
@@ -126,19 +180,24 @@ export async function POST(
       case "checkIn":
       case "layout":
         if (!admin) return fail("Organizer access required", 403);
-        if (action === "stats") return ok(await db.stats());
+        if (action === "stats")
+          return ok(await db.stats(await venueIds(suffix)));
         if (!show) return fail("Select an event.");
-        if (action === "sectionStats") return ok(await sectionStats(show.id));
+        if (action === "sectionStats")
+          return ok(await sectionStats(await venueId(show.id, suffix)));
         if (action === "checkIn") {
           if (!uuid(ticketId)) return fail("Invalid ticket code.");
-          return ok(await db.checkIn(ticketId, show.id));
+          return ok({
+            ...(await db.checkIn(ticketId, show.id + suffix)),
+            eventId: show.id,
+          });
         }
         if (
           !Array.isArray(blocks) ||
           blocks.some((b) => !b || typeof b !== "object")
         )
           return fail("Invalid layout.");
-        await db.saveLayout(show.id, blocks);
+        await db.saveLayout(await venueId(show.id, suffix, true), blocks);
         return ok(null);
       default:
         return fail("Not found.", 404);

@@ -1,3 +1,4 @@
+import { visibleId, venueIds } from "./showcase";
 import { randomUUID, randomInt } from "node:crypto";
 import { db, connection, reserve, fulfill, InventoryError } from "./index";
 import { events } from "./schema";
@@ -176,13 +177,14 @@ export function runRace(kind: Scenario, buyers: number) {
 }
 
 // The catalog exposes totals and the current buyer's deadline, never seat IDs or other identities.
-export async function listings(owner: string) {
+export async function listings(owner: string, suffix = "") {
+  const ids = await venueIds(suffix);
   const records = await connection`
  select e.id, e.blocks,
   array(select seat->>'id' from encore.tickets where event_id=e.id) as sold,
   array(select unnest(seat_ids) from encore.holds where event_id=e.id and status='held' and expires_at>statement_timestamp()) as held,
   (select max(expires_at) from encore.holds where event_id=e.id and owner=${owner} and status='held' and expires_at>statement_timestamp()) as deadline
- from encore.events e where e.id not like 'lab-%'`;
+ from encore.events e where e.id=any(${ids}::text[])`;
   return Object.fromEntries(
     records.map((r) => {
       const occupied = new Set([...r.held, ...r.sold]);
@@ -195,7 +197,7 @@ export async function listings(owner: string) {
           available: available.filter((s) => s.price === price).length,
         }));
       return [
-        r.id,
+        visibleId(r.id),
         {
           capacity: all.length,
           available: available.length,

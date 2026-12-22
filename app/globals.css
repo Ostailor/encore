@@ -1368,3 +1368,10 @@ p {
     height: 30px;
   }
 }
+.offline-label {
+  padding: 9px 5%;
+  background: #39231f;
+  color: #ffc4ac;
+  font-size: 13px;
+  text-align: center;
+}
