@@ -1,5 +1,9 @@
 # Encore
 
+**[Open the live demo ↗](https://encore-ostailor.vercel.app/)** · [Try Race Lab](https://encore-ostailor.vercel.app/#lab) · [Explore the organizer dashboard](https://encore-ostailor.vercel.app/#organizer)
+
+No sign-up, installation or payment details required. Choose **Get tickets → Find seats → Seat view** to preview the stage, or run a 1,000-buyer race.
+
 [![Verify](https://github.com/Ostailor/encore/actions/workflows/ci.yml/badge.svg)](https://github.com/Ostailor/encore/actions/workflows/ci.yml)
 [![Next.js](https://img.shields.io/badge/Next.js-16-111111?logo=nextdotjs)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](tsconfig.json)
@@ -204,8 +208,14 @@ Put the listener signing secret in `STRIPE_WEBHOOK_SECRET`. Keep the listener ru
 
 </details>
 
+## Public demo
+
+The [Vercel deployment](https://encore-ostailor.vercel.app/) uses Vercel Hobby and Supabase Free. Checkout is simulated. A signed browser session isolates each visitor’s tickets, check-ins and venue edits. The first reservation or edit creates a private copy of that show. For shared inventory across separate browser profiles, use the local setup.
+
+The hosted build uses PostgreSQL for waiting-room admission so it needs no separate Redis service. If the database is unavailable when the session starts, Encore offers a labeled browser-only demo. Race Lab caps live runs to protect the free quota. If capacity is unavailable it labels and plays a recorded PostgreSQL trace for the chosen scenario.
+
 ## Scope
 
-Encore is a portfolio project. The [catalog](lib/shows.ts), [generated artwork](docs/artwork.md), locations, sales and attendance illustrate a fictional schedule. **Keep demo mode local.** It gives every visitor organizer access and simulates payment when Stripe is unconfigured. Setting `DEMO_MODE=false` requires an `ORGANIZER_PASSWORD` for staff and sandbox credentials for checkout. Wallets use a 30-day browser session. Clearing cookies loses access to that wallet.
+Encore is a portfolio project. The [catalog](lib/shows.ts), [generated artwork](docs/artwork.md), locations, sales and attendance illustrate a fictional schedule. **Keep the shared `DEMO_MODE=true` configuration local.** It gives every visitor organizer access and simulates payment when Stripe is unconfigured. With both showcase and demo modes disabled, the full integration requires an `ORGANIZER_PASSWORD` for staff and sandbox credentials for checkout. Wallets use a 30-day browser session. Clearing cookies loses access to that wallet.
 
 The project uses a single organizer role and static, single-use QR credentials. A public ticketing service would also need account recovery, event-specific staff permissions, payment reconciliation and operational monitoring.

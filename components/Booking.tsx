@@ -253,7 +253,10 @@ function SeatFlow({
   useEffect(() => onReview(!!hold), [hold?.id, onReview]);
   useEffect(() => onOffline(!!offline), [offline, onOffline]);
   const remaining = hold
-    ? Math.max(0, Math.ceil((Date.parse(hold.expiresAt) - now) / 1000))
+    ? Math.min(
+        300,
+        Math.max(0, Math.ceil((Date.parse(hold.expiresAt) - now) / 1000)),
+      )
     : 0;
   const content = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
