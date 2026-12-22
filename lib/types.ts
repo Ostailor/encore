@@ -8,6 +8,9 @@ export type Block = {
   price: number;
 };
 export type Show = {
+  published?: boolean;
+  owned?: boolean;
+  channel?: string;
   id: string;
   title: string;
   subtitle: string;
@@ -37,6 +40,7 @@ export type Hold = {
   total: number;
 };
 export type Ticket = {
+  show?: Show;
   holdId?: string;
   id: string;
   eventId: string;
@@ -59,4 +63,20 @@ export type Listing = {
   available: number;
   tiers: { price: number; available: number }[];
   expiresAt?: string;
+};
+
+export type Guest = {
+  id: string;
+  order: string;
+  seat: Seat;
+  purchasedAt: string;
+  checkedIn: boolean;
+};
+export type Activity = {
+  id: string;
+  kind: "held" | "released" | "expired" | "sold" | "checked_in" | "cancelled";
+  at: string;
+  seats: string[];
+  amount: number;
+  order: string;
 };

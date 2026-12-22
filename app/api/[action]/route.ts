@@ -1,4 +1,12 @@
 import {
+  activity,
+  catalog,
+  customId,
+  guests,
+  program,
+  publish,
+} from "@/db/programs";
+import {
   showcase,
   venueId,
   venueIds,
@@ -52,19 +60,53 @@ export async function POST(
     return fail("Origin rejected", 403);
   if (!req.headers.get("content-type")?.startsWith("application/json"))
     return fail("Expected JSON.");
-  const { userId, admin, save } = await identity();
+  const { userId: viewer, admin, save } = await identity();
+  const demo = showcase || process.env.DEMO_MODE === "true";
+  const companion = req.headers.get("x-encore-guest");
+  // A companion tab gets its own buyer identity. A client cannot supply an
+  // existing owner ID or impersonate someone with a different signed cookie.
+  const userId =
+    demo && companion && /^[a-f0-9-]{36}$/.test(companion)
+      ? sign("companion:" + viewer + ":" + companion)
+      : viewer;
   const suffix = suffixFor(userId);
   const { action } = await params;
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") return fail("Invalid request.");
   const { eventId, seatIds, id, key, ticketId, password, blocks } = body;
-  const show = shows.find((s) => s.id === eventId);
+
   const uuid = (s: unknown) =>
     typeof s === "string" &&
     /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(s);
   const ok = Response.json;
   try {
+    const custom =
+      demo && customId(eventId) && !["listings", "catalog"].includes(action)
+        ? await program(eventId, userId)
+        : undefined;
+    const show = custom ?? shows.find((s) => s.id === eventId);
+    const venue = (write = false) =>
+      custom?.channel ?? venueId(show!.id, suffix, write);
     switch (action) {
+      case "publish":
+        if (!demo || userId !== viewer)
+          return fail("Create an event from the organizer window.", 403);
+        return ok(await publish(userId, body));
+      case "catalog":
+        return ok(demo ? await catalog(userId, body.invites ?? eventId) : []);
+      case "cancelTicket":
+        if (!custom?.channel || !uuid(ticketId))
+          return fail("A published event and valid ticket are required.");
+        await db.cancelTicket(ticketId, custom.channel, userId);
+        return ok(null);
+      case "activity":
+        if (!custom?.owned)
+          return fail("Only the host can view this event's activity.", 403);
+        return ok(await activity(custom.channel!, userId));
+      case "guests":
+        if (!custom?.owned)
+          return fail("Only the host can view this guest list.", 403);
+        return ok(await guests(custom.channel!, userId));
       case "session":
         if (showcase) await db.connection`select 1 from encore.events limit 1`;
         return ok({
@@ -87,17 +129,37 @@ export async function POST(
       case "logout":
         save(false);
         return ok(null);
-      case "listings":
-        return ok(await listings(userId, suffix));
+      case "listings": {
+        const extra = demo
+          ? await catalog(userId, body.invites ?? eventId)
+          : [];
+        return ok(
+          await listings(
+            userId,
+            suffix,
+            new Map(extra.map((s) => [s.channel!, s.id])),
+          ),
+        );
+      }
       case "prices":
         return ok(await db.startingPrices());
-      case "tickets":
+      case "tickets": {
+        const tickets = await db.tickets(userId);
+        const shared = tickets.some((t) => t.eventId.startsWith("venue-"))
+          ? await catalog(userId)
+          : [];
         return ok(
-          (await db.tickets(userId)).map((ticket) => ({
-            ...ticket,
-            eventId: visibleId(ticket.eventId),
-          })),
+          tickets.flatMap((ticket) => {
+            const info = shared.find((s) => s.channel === ticket.eventId);
+            if (!info && ticket.eventId.startsWith("venue-")) return [];
+            return {
+              ...ticket,
+              eventId: info?.id ?? visibleId(ticket.eventId),
+              show: info,
+            };
+          }),
         );
+      }
       case "race":
         if (showcase) {
           if (
@@ -140,11 +202,14 @@ export async function POST(
             : await admitted(show.id, userId))
         )
           return fail("Please rejoin the waiting room.", 403);
+        if (
+          custom &&
+          action === "reserve" &&
+          Date.parse(custom.date) <= Date.now()
+        )
+          return fail("Ticket sales have ended.", 409);
         if (action === "seats") {
-          const snapshot = await db.getSeats(
-            await venueId(show.id, suffix),
-            userId,
-          );
+          const snapshot = await db.getSeats(await venue(), userId);
           if (snapshot.hold) snapshot.hold.eventId = show.id;
           return ok({ ...snapshot, serverNow: Date.now() });
         }
@@ -157,12 +222,7 @@ export async function POST(
         )
           return fail("Choose up to six seats.");
         return ok({
-          ...(await db.reserve(
-            await venueId(show.id, suffix, true),
-            userId,
-            seatIds,
-            key,
-          )),
+          ...(await db.reserve(await venue(true), userId, seatIds, key)),
           eventId: show.id,
         });
       case "checkout":
@@ -180,15 +240,27 @@ export async function POST(
       case "checkIn":
       case "layout":
         if (!admin) return fail("Organizer access required", 403);
-        if (action === "stats")
-          return ok(await db.stats(await venueIds(suffix)));
+        if (action === "stats") {
+          const owned = demo ? await catalog(userId, undefined, true) : [];
+          return ok(
+            await db.stats(
+              [...(await venueIds(suffix)), ...owned.map((s) => s.channel!)],
+              [...shows, ...owned],
+            ),
+          );
+        }
+        if (custom && !custom.owned)
+          return fail("Only the host can manage this event.", 403);
         if (!show) return fail("Select an event.");
         if (action === "sectionStats")
-          return ok(await sectionStats(await venueId(show.id, suffix)));
+          return ok(await sectionStats(await venue()));
         if (action === "checkIn") {
           if (!uuid(ticketId)) return fail("Invalid ticket code.");
           return ok({
-            ...(await db.checkIn(ticketId, show.id + suffix)),
+            ...(await db.checkIn(
+              ticketId,
+              custom?.channel ?? show.id + suffix,
+            )),
             eventId: show.id,
           });
         }
@@ -197,7 +269,13 @@ export async function POST(
           blocks.some((b) => !b || typeof b !== "object")
         )
           return fail("Invalid layout.");
-        await db.saveLayout(await venueId(show.id, suffix, true), blocks);
+        if (
+          custom &&
+          (blocks.some((b) => b.price > 500) ||
+            blocks.reduce((sum, b) => sum + b.cols * b.rows, 0) > 300)
+        )
+          return fail("Keep the layout within 300 seats and $500 per seat.");
+        await db.saveLayout(await venue(true), blocks);
         return ok(null);
       default:
         return fail("Not found.", 404);

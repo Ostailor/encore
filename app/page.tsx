@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   Activity,
+  Plus,
   Clock3,
   CalendarRange,
   ArrowUpRight,
@@ -15,22 +16,22 @@ import {
   Drama,
   Grid2x2,
   Heart,
-  LayoutDashboard,
   MapPin,
   MicVocal,
   Music2,
   Search,
   SlidersHorizontal,
   Tent,
-  Ticket,
   Trophy,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { shows, formatDate } from "@/lib/shows";
 import type { Show, Listing } from "@/lib/types";
-import { api, session } from "@/lib/api";
+import { rememberChannel } from "@/lib/live";
+import { api, session, guestTab } from "@/lib/api";
 import ShowDetails, { Overlay } from "@/components/ShowDetails";
+const CreateShow = dynamic(() => import("@/components/CreateShow"));
 const Lab = dynamic(() => import("@/components/RaceLab"));
 const Booking = dynamic(() => import("@/components/Booking"));
 const Organizer = dynamic(() => import("@/components/Organizer"));
@@ -44,6 +45,7 @@ const categories: [string, LucideIcon][] = [
   ["Theater", Drama],
   ["Festivals", Tent],
 ];
+const anyPrice = 501;
 const featured = [shows[0], shows[1], shows[3], shows[6]];
 const cities = ["New York, NY", "Manhattan", "Brooklyn"];
 const tabIds = ["discover", "tickets", "saved", "organizer", "lab"];
@@ -75,26 +77,45 @@ export default function Home() {
     [category, setCategory] = useState("All events"),
     [city, setCity] = useState(cities[0]),
     [sort, setSort] = useState("Trending"),
-    [price, setPrice] = useState(150),
+    [price, setPrice] = useState(anyPrice),
     [month, setMonth] = useState("Any month"),
     [all, setAll] = useState(false);
   const [menu, setMenu] = useState(""),
     [mobileSearch, setMobileSearch] = useState(false),
     [paid, setPaid] = useState("");
   const [listings, setListings] = useState<Record<string, Listing>>({});
+  const [creating, setCreating] = useState(false);
+  const [mine, setMine] = useState<Show[]>([]);
+  const [focusId, setFocusId] = useState("");
+  const [guest, setGuest] = useState(false);
+  const [demo, setDemo] = useState(process.env.NEXT_PUBLIC_SHOWCASE === "true");
+  const [invitation, setInvitation] = useState("");
+  const [routeError, setRouteError] = useState("");
+  const [opening, setOpening] = useState(false);
+  const revision = useRef(0);
+  const catalog = [...mine, ...shows];
   const [offline, setOffline] = useState(false);
   useEffect(() => {
-    if (process.env.NEXT_PUBLIC_SHOWCASE === "true")
-      void session().then((state) => setOffline(!!state.offline));
+    setGuest(!!guestTab());
+    void session()
+      .then((state) => {
+        setOffline(!!state.offline);
+        setDemo(state.demo && !state.offline);
+      })
+      .catch(() => {});
   }, []);
   const [preview, setPreview] = useState<Show>();
   const [agenda, setAgenda] = useState(false);
   const touch = useRef(0);
+  const invites = useCallback(
+    () => [invitation, ...saved].filter((id) => id.startsWith("show-")),
+    [invitation, saved],
+  );
   const refresh = useCallback(() => {
-    void api<Record<string, Listing>>("listings")
+    void api<Record<string, Listing>>("listings", { invites: invites() })
       .then(setListings)
       .catch(() => {});
-  }, []);
+  }, [invites]);
   useEffect(() => {
     if ((tab !== 0 && tab !== 2) || booking) return;
     refresh();
@@ -107,25 +128,67 @@ export default function Home() {
       window.removeEventListener("focus", refresh);
     };
   }, [tab, booking, refresh]);
-  const held = shows.filter((x) => listings[x.id]?.expiresAt);
+  const held = catalog.filter((x) => listings[x.id]?.expiresAt);
   const input = useRef<HTMLInputElement>(null);
   const event = featured[slide];
   useEffect(() => {
+    let bookmarks: string[] = [];
     try {
-      setSaved(JSON.parse(localStorage.getItem("encore-favorites") || "[]"));
+      const stored = JSON.parse(
+        localStorage.getItem("encore-favorites") || "[]",
+      );
+      if (Array.isArray(stored))
+        bookmarks = stored.filter((id) => typeof id === "string");
+      setSaved(bookmarks);
     } catch {}
     const route = () => {
+      const seq = ++revision.current;
       const query = new URLSearchParams(location.search);
+      const wanted =
+        query.get("event") || query.get("show") || query.get("manage") || "";
+      const shared = wanted.startsWith("show-");
+      setOpening(shared);
+      setInvitation(shared ? wanted : "");
+      setRouteError("");
+      setCreating(query.has("create") && !guestTab());
+      setFocusId(query.get("manage") || "");
       setPaid(query.get("paid") || "");
       setTab(
-        query.has("paid")
-          ? 1
-          : Math.max(0, tabIds.indexOf(location.hash.slice(1))),
+        query.has("manage")
+          ? 3
+          : query.has("paid")
+            ? 1
+            : Math.max(0, tabIds.indexOf(location.hash.slice(1))),
       );
       setPreview(shows.find((s) => s.id === query.get("event")));
       setBooking(shows.find((s) => s.id === query.get("show")));
       setMenu("");
       window.scrollTo(0, 0);
+      void api<Show[]>("catalog", { invites: [wanted, ...bookmarks] })
+        .then((list) => {
+          if (seq !== revision.current) return;
+          list.forEach(rememberChannel);
+          setMine(list);
+          if (!shared) return;
+          const item = list.find((s) => s.id === wanted);
+          if (!item || (query.has("manage") && !item.owned)) {
+            setRouteError(
+              "This link is unavailable. Check the invitation or return to the browser that published the show.",
+            );
+            setFocusId("");
+            setTab(0);
+            return;
+          }
+          if (query.has("event")) setPreview(item);
+          if (query.has("show")) setBooking(item);
+        })
+        .catch(() => {
+          if (shared && seq === revision.current)
+            setRouteError("Couldn’t load this show. Refresh to reconnect.");
+        })
+        .finally(() => {
+          if (seq === revision.current) setOpening(false);
+        });
     };
     route();
     const keys = (e: KeyboardEvent) => {
@@ -149,6 +212,7 @@ export default function Home() {
     window.addEventListener("keydown", keys);
     document.addEventListener("pointerdown", away);
     return () => {
+      revision.current++;
       window.removeEventListener("popstate", route);
       window.removeEventListener("keydown", keys);
       document.removeEventListener("pointerdown", away);
@@ -157,14 +221,41 @@ export default function Home() {
   function reset() {
     setCategory("All events");
     setSort("Trending");
-    setPrice(150);
+    setPrice(anyPrice);
     setMonth("Any month");
     setCity(cities[0]);
     setSearch("");
     setAgenda(false);
     setAll(false);
   }
+  function manage(show: Show) {
+    revision.current++;
+    rememberChannel(show);
+    setMine((prev) => [show, ...prev.filter((x) => x.id !== show.id)]);
+    setCreating(false);
+    setFocusId(show.id);
+    setPreview(undefined);
+    setTab(3);
+    setMenu("");
+    reset();
+    if (location.search.includes("create")) history.replaceState(null, "", "/");
+    history.pushState(null, "", "/?manage=" + show.id + "#organizer");
+    window.scrollTo(0, 0);
+  }
+  function syncFocus(id: string) {
+    setFocusId(id);
+    if (!booking)
+      history.replaceState(
+        null,
+        "",
+        id ? "/?manage=" + id + "#organizer" : "/#organizer",
+      );
+  }
   function go(i: number) {
+    setCreating(false);
+    setFocusId("");
+    setOpening(false);
+    setRouteError("");
     reset();
     setMenu("");
     setTab(i);
@@ -186,6 +277,7 @@ export default function Home() {
     history.replaceState(null, "", "/" + location.hash);
   }
   function open(show: Show) {
+    if (show.published) setInvitation(show.id);
     setPreview(undefined);
     setBooking(show);
     history.pushState(null, "", "/?show=" + show.id + location.hash);
@@ -202,14 +294,19 @@ export default function Home() {
             ? saved.filter((id) => id !== s.id)
             : [...saved, s.id];
           setSaved(next);
-          localStorage.setItem("encore-favorites", JSON.stringify(next));
+          try {
+            localStorage.setItem("encore-favorites", JSON.stringify(next));
+          } catch {
+            /* Session-only favorites in restricted browser contexts. */
+          }
         }}
       >
         <Heart size={21} fill={active ? "currentColor" : "none"} />
       </button>
     );
   }
-  const filters = price < 150 || month !== "Any month" || sort !== "Trending";
+  const filters =
+    price < anyPrice || month !== "Any month" || sort !== "Trending";
   const filtering =
     filters ||
     city !== cities[0] ||
@@ -217,8 +314,8 @@ export default function Home() {
     !!search.trim();
   const items = (
     tab === 2 || filtering || all || agenda
-      ? shows
-      : shows.filter((s) => s.id !== event.id)
+      ? catalog
+      : catalog.filter((s) => s.id !== event.id)
   )
     .map((s) => ({ ...s, price: listings[s.id]?.price ?? s.price }))
     .filter(
@@ -228,8 +325,9 @@ export default function Home() {
         (!city ||
           city === cities[0] ||
           s.city === (city === "Manhattan" ? "New York" : city)) &&
-        (price === 150 || s.price <= price) &&
-        (month === "Any month" || formatDate(s, { month: "long" }) === month) &&
+        (price === anyPrice || s.price <= price) &&
+        (month === "Any month" ||
+          formatDate(s, { month: "long", year: "numeric" }) === month) &&
         [s.title, s.venue, s.city, s.category, s.subtitle]
           .join(" ")
           .toLowerCase()
@@ -237,15 +335,15 @@ export default function Home() {
     );
   if (sort === "Lowest price") items.sort((a, b) => a.price - b.price);
   if (agenda || sort === "Soonest")
-    items.sort((a, b) => a.date.localeCompare(b.date));
+    items.sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
   const toggle = (m: string) => setMenu(menu === m ? "" : m);
   const hero = !tab && !all && !search && !agenda && city === cities[0];
   const activeFilters = [
     ...(month !== "Any month"
       ? [{ label: month, remove: () => setMonth("Any month") }]
       : []),
-    ...(price < 150
-      ? [{ label: "Up to $" + price, remove: () => setPrice(150) }]
+    ...(price < anyPrice
+      ? [{ label: "Up to $" + price, remove: () => setPrice(anyPrice) }]
       : []),
     ...(sort !== "Trending"
       ? [{ label: sort, remove: () => setSort("Trending") }]
@@ -277,6 +375,7 @@ export default function Home() {
           <nav>
             {sections.map((s, i) => (
               <button
+                hidden={guest && i === 3}
                 key={s}
                 aria-current={tab === i ? "page" : undefined}
                 className={
@@ -351,39 +450,45 @@ export default function Home() {
               </div>
             )}
           </div>
-          <div className="pop-anchor profile">
-            <button
-              aria-label="Account menu"
-              className="avatar"
-              onClick={() => toggle("profile")}
-            >
-              {process.env.NEXT_PUBLIC_SHOWCASE === "true" ? "G" : "OT"}
+          {demo && !guest && tab !== 3 && (
+            <button className="create-show" onClick={() => setCreating(true)}>
+              <Plus size={17} />
+              Create event
             </button>
-            {menu === "profile" && (
-              <div className="popover">
-                <strong>Guest profile</strong>
-                <small>Tickets and saved events stay in this browser.</small>
-                <button onClick={() => go(1)}>
-                  My tickets
-                  <Ticket size={16} />
-                </button>
-                <button onClick={() => go(2)}>
-                  Saved
-                  <Heart size={16} />
-                </button>
-                <button onClick={() => go(3)}>
-                  Organizer
-                  <LayoutDashboard size={16} />
-                </button>
-              </div>
-            )}
-          </div>
+          )}
+          {guest && <span className="guest-pill">Guest</span>}
         </div>
       </header>
+      {guest && (
+        <div className="guest-notice">
+          Guest window · Shop independently from the host.{" "}
+          <button
+            onClick={() => {
+              sessionStorage.removeItem("encore-guest");
+              location.assign("/");
+            }}
+          >
+            Exit guest mode
+          </button>
+        </div>
+      )}
+      {routeError && (
+        <div role="alert" className="offline-label">
+          {routeError} <button onClick={() => go(0)}>Dismiss</button>
+        </div>
+      )}
+      {opening && (
+        <div className="opening-event" role="status">
+          Opening event…
+        </div>
+      )}
       {offline && (
         <div className="offline-label" role="status">
-          Browser demo · Changes stay on this device while the hosted database
-          is unavailable.
+          Browser demo · Changes stay on this device. Shared events require a
+          connection.{" "}
+          <button onClick={() => location.assign("/?connect=1")}>
+            Reconnect
+          </button>
         </div>
       )}
       {hero && (
@@ -474,7 +579,13 @@ export default function Home() {
       {tab === 4 ? (
         <Lab />
       ) : tab === 3 ? (
-        <Organizer />
+        <Organizer
+          catalog={catalog}
+          onCreate={() => setCreating(true)}
+          onBook={open}
+          focusId={focusId}
+          onFocusChange={syncFocus}
+        />
       ) : tab === 1 ? (
         <Wallet explore={() => go(0)} paid={paid} />
       ) : (
@@ -560,25 +671,33 @@ export default function Home() {
                         >
                           {[
                             "Any month",
-                            "March",
-                            "April",
-                            "May",
-                            "June",
-                            "July",
+                            ...new Set(
+                              [...catalog]
+                                .sort(
+                                  (a, b) =>
+                                    Date.parse(a.date) - Date.parse(b.date),
+                                )
+                                .map((s) =>
+                                  formatDate(s, {
+                                    month: "long",
+                                    year: "numeric",
+                                  }),
+                                ),
+                            ),
                           ].map((s) => (
                             <option key={s}>{s}</option>
                           ))}
                         </select>
                       </label>
                       <label>
-                        {price === 150
+                        {price === anyPrice
                           ? "Any starting price"
                           : "Starting price up to $" + price}
                         <input
                           type="range"
-                          min="40"
-                          max="150"
-                          step="5"
+                          min="1"
+                          max={anyPrice}
+                          step="1"
                           value={price}
                           onChange={(e) => setPrice(+e.target.value)}
                         />
@@ -693,6 +812,11 @@ export default function Home() {
                   </div>
                 </button>
                 {favorite(s)}
+                {s.published && (
+                  <span className="unlisted">
+                    {s.owned ? "Your event" : "Invited"}
+                  </span>
+                )}
               </article>
             ))}
           </div>
@@ -715,6 +839,16 @@ export default function Home() {
           )}
         </main>
       )}
+      {creating && demo && !guest && (
+        <CreateShow
+          onClose={() => {
+            setCreating(false);
+            if (location.search.includes("create"))
+              history.replaceState(null, "", "/" + location.hash);
+          }}
+          onPublished={manage}
+        />
+      )}
       {preview && (
         <ShowDetails
           show={preview}
@@ -731,10 +865,16 @@ export default function Home() {
           show={booking}
           onClose={() => {
             setBooking(undefined);
-            history.replaceState(null, "", "/" + location.hash);
+            history.replaceState(
+              null,
+              "",
+              (tab === 3 && focusId ? "/?manage=" + focusId : "/") +
+                location.hash,
+            );
             refresh();
           }}
           onWallet={() => go(1)}
+          returnToHost={booking.owned && tab === 3}
         />
       )}
     </>

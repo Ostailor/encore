@@ -31,13 +31,18 @@ import {
 } from "lucide-react";
 import { contiguous } from "@/lib/finder";
 import SeatView from "./SeatView";
-import { api } from "@/lib/api";
+import { api, guestTab } from "@/lib/api";
 import { useLive } from "@/lib/live";
 import { formatDate } from "@/lib/shows";
 import type { Show, Seat, Hold } from "@/lib/types";
 import s from "./Booking.module.css";
 
-type BookingProps = { show: Show; onClose: () => void; onWallet: () => void };
+type BookingProps = {
+  returnToHost?: boolean;
+  show: Show;
+  onClose: () => void;
+  onWallet: () => void;
+};
 type Snapshot = { seats: Seat[]; hold: Hold | null; serverNow?: number };
 type Queue = { admitted: boolean; position: number };
 const colors = ["#ff7854", "#b8a0ff", "#58d7bf", "#f3cc69", "#70afff"];
@@ -59,6 +64,7 @@ export default function Booking({
   show,
   onClose: close,
   onWallet: wallet,
+  returnToHost,
 }: BookingProps) {
   function exit(callback: () => void) {
     if (show.demand && (!review || count))
@@ -138,7 +144,14 @@ export default function Booking({
             {count ? <X size={19} /> : <ArrowLeft size={19} />}
           </button>
           <div className={s.event}>
-            <strong>{show.title}</strong>
+            <strong>
+              {show.title}{" "}
+              {show.published && (
+                <small className={s.role}>
+                  {guestTab() ? "Guest buyer" : show.owned ? "Host" : "Guest"}
+                </small>
+              )}
+            </strong>
             <p>
               {dateLabel(show)} · {show.venue}
             </p>
@@ -186,7 +199,7 @@ export default function Booking({
               <Wallet size={18} /> View my tickets
             </button>
             <button className={s.link} onClick={onClose}>
-              Back to events
+              {returnToHost ? "Back to organizer" : "Back to events"}
             </button>
           </div>
         </section>
@@ -273,7 +286,7 @@ function SeatFlow({
         const session = await api<{ stripe: boolean }>("session");
         if (version !== request.current) return;
         hasSession.current = true;
-        setStripe(session.stripe);
+        setStripe(session.stripe && !show.published);
       }
       const data = await api<Snapshot>("seats", { eventId: show.id });
       if (version !== request.current) return;
@@ -784,6 +797,13 @@ type SeatMapProps = {
 
 function SeatMap({ seats, chosen, color, onSelect, suggested }: SeatMapProps) {
   const viewport = useRef<HTMLDivElement>(null);
+  // Frame the compact venue without changing the physical seat coordinates used by the camera.
+  const studio =
+    seats.length > 0 &&
+    seats.every((s) => s.x >= 192 && s.x <= 568 && s.y <= 230);
+  const box = studio
+    ? { x: 158, y: -16, w: 444, h: 286 }
+    : { x: 0, y: 0, w: 760, h: 490 };
   const [zoom, setZoom] = useState(0);
   const [hovered, setHovered] = useState<string>();
   const [active, setActive] = useState<string>();
@@ -827,11 +847,11 @@ function SeatMap({ seats, chosen, color, onSelect, suggested }: SeatMapProps) {
     setFocus({
       x:
         x !== undefined
-          ? x / 760
+          ? (x - box.x) / box.w
           : (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth,
       y:
         y !== undefined
-          ? y / 490
+          ? (y - box.y) / box.h
           : (el.scrollTop + el.clientHeight / 2) / el.scrollHeight,
     });
     setZoom(Math.max(0, Math.min(zooms.length - 1, level)));
@@ -874,9 +894,11 @@ function SeatMap({ seats, chosen, color, onSelect, suggested }: SeatMapProps) {
       if (ratio > 1.24 || ratio < 0.8) {
         const rect = el.querySelector("svg")!.getBoundingClientRect();
         const x =
-          (((a.clientX + b.clientX) / 2 - rect.left) * 760) / rect.width;
+          (((a.clientX + b.clientX) / 2 - rect.left) * box.w) / rect.width +
+          box.x;
         const y =
-          (((a.clientY + b.clientY) / 2 - rect.top) * 490) / rect.height;
+          (((a.clientY + b.clientY) / 2 - rect.top) * box.h) / rect.height +
+          box.y;
         zoomTo(zoom + (ratio > 1 ? 1 : -1), x, y);
         pinch.current = dist;
       }
@@ -1019,7 +1041,7 @@ function SeatMap({ seats, chosen, color, onSelect, suggested }: SeatMapProps) {
           className={s.diagram}
         >
           <svg
-            viewBox="0 0 760 490"
+            viewBox={[box.x, box.y, box.w, box.h].join(" ")}
             role="group"
             aria-label="Seat map. Navigate seats with the arrow keys and press Enter to select."
           >
@@ -1158,7 +1180,7 @@ function SeatMap({ seats, chosen, color, onSelect, suggested }: SeatMapProps) {
                         strokeLinecap="round"
                       />
                     )}
-                    {!picked && available && zoom > 0 && (
+                    {!picked && available && (studio || zoom > 0) && (
                       <text
                         y="2.4"
                         fontSize="8"
@@ -1187,8 +1209,8 @@ function SeatMap({ seats, chosen, color, onSelect, suggested }: SeatMapProps) {
             <div
               className={s.tooltip}
               style={{
-                left: `clamp(80px, ${(tooltip.x / 760) * 100}%, 100% - 80px)`,
-                top: `${(arc(tooltip.x, tooltip.y) / 490) * 100}%`,
+                left: `clamp(80px, ${((tooltip.x - box.x) / box.w) * 100}%, 100% - 80px)`,
+                top: `${((arc(tooltip.x, tooltip.y) - box.y) / box.h) * 100}%`,
               }}
             >
               Row {tooltip.row} · Seat {tooltip.number} ·{" "}

@@ -24,7 +24,7 @@ import type { Show, Ticket } from "@/lib/types";
 import s from "./Wallet.module.css";
 
 const concert = (ticket: Ticket) =>
-  shows.find((show) => show.id === ticket.eventId)!;
+  ticket.show ?? shows.find((show) => show.id === ticket.eventId)!;
 const date = (show: Show) =>
   formatDate(show, {
     weekday: "short",
@@ -69,7 +69,8 @@ function calendar(show: Show) {
     "DTSTAMP:" + stamp(new Date()),
     "DTSTART:" + stamp(new Date(show.date)),
     "SUMMARY:" + escape(show.title + " — " + show.subtitle),
-    "LOCATION:" + escape(show.venue + ", " + show.city + ", NY"),
+    "LOCATION:" +
+      escape(show.venue + ", " + show.city + (show.published ? "" : ", NY")),
     "END:VEVENT",
     "END:VCALENDAR",
     "",
@@ -514,7 +515,15 @@ function ordersOf(items: Ticket[], paid: string) {
     );
 }
 
-function Collection({ items, paid }: { items: Ticket[]; paid: string }) {
+function Collection({
+  items,
+  paid,
+  onCancel,
+}: {
+  items: Ticket[];
+  paid: string;
+  onCancel: (t: Ticket) => void;
+}) {
   const [id, setId] = useState("");
   const [present, setPresent] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
@@ -582,6 +591,14 @@ function Collection({ items, paid }: { items: Ticket[]; paid: string }) {
                       .toLocaleString("en-US")}
                   </span>
                 </div>
+                {show.owned && (
+                  <a
+                    className={s.manageEvent}
+                    href={"/?manage=" + show.id + "#organizer"}
+                  >
+                    Open guest list & check in <ArrowRight size={16} />
+                  </a>
+                )}
               </section>
             );
           })}
@@ -601,6 +618,11 @@ function Collection({ items, paid }: { items: Ticket[]; paid: string }) {
             setPresent(true);
           }}
         />
+        {current.show?.published && !current.checkedIn && (
+          <button className={s.return} onClick={() => onCancel(current)}>
+            Cancel this ticket
+          </button>
+        )}
       </div>
       {present && (
         <Presentation
@@ -646,6 +668,28 @@ export default function Wallet({
   paid: string;
 }) {
   const [items, setItems] = useState<Ticket[]>();
+  const [returning, setReturning] = useState<Ticket>();
+  const [working, setWorking] = useState(false);
+  const [failure, setFailure] = useState("");
+  const [returned, setReturned] = useState<Ticket>();
+  async function cancel() {
+    if (!returning || working) return;
+    setWorking(true);
+    try {
+      await api("cancelTicket", {
+        eventId: returning.eventId,
+        ticketId: returning.id,
+      });
+      setItems((list) => list?.filter((t) => t.id !== returning.id));
+      setReturned(returning);
+      setReturning(undefined);
+      setRetry((n) => n + 1);
+    } catch (e) {
+      setFailure(e instanceof Error ? e.message : "Couldn't return this seat.");
+    } finally {
+      setWorking(false);
+    }
+  }
   const [offline, setOffline] = useState(false);
   const [retry, setRetry] = useState(0);
   const [delayed, setDelayed] = useState(false);
@@ -690,6 +734,44 @@ export default function Wallet({
   const waiting = offline || pending || !items;
   return (
     <main className={"wrap " + s.wallet}>
+      {returning && (
+        <Overlay
+          className={s.exportSheet}
+          title="Cancel this ticket?"
+          close={() => {
+            if (!working) setReturning(undefined);
+          }}
+        >
+          <div className={s.confirm}>
+            <h2>Cancel this ticket?</h2>
+            <p>
+              <strong>{returning.show?.title}</strong>
+              <br />
+              {seatOf(returning)}
+            </p>
+            <p>
+              The QR code will stop working and someone else can book this seat.
+              This was a demo order, so no money will move.
+            </p>
+            {failure && <p role="alert">{failure}</p>}
+            <button disabled={working} className="primary" onClick={cancel}>
+              {working ? "Cancelling…" : "Confirm cancellation"}
+            </button>
+            <button disabled={working} onClick={() => setReturning(undefined)}>
+              Keep ticket
+            </button>
+          </div>
+        </Overlay>
+      )}
+      {returned && (
+        <div className={s.notice} role="status">
+          <span>{seatOf(returned)} cancelled. The seat has been released.</span>
+          <a href={"/?show=" + returned.eventId}>View seats</a>
+          <button onClick={() => setReturned(undefined)} aria-label="Dismiss">
+            <X size={16} />
+          </button>
+        </div>
+      )}
       {waiting && (
         <div className={s.notice} role="status">
           <span>
@@ -715,7 +797,14 @@ export default function Wallet({
         </div>
       )}
       {items && items.length > 0 ? (
-        <Collection items={items} paid={paid} />
+        <Collection
+          items={items}
+          paid={paid}
+          onCancel={(t) => {
+            setFailure("");
+            setReturning(t);
+          }}
+        />
       ) : (
         !waiting && <Empty explore={explore} />
       )}

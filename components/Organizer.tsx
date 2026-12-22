@@ -37,8 +37,9 @@ import {
   Upload,
   Users,
 } from "lucide-react";
-import { api } from "@/lib/api";
-import { shows } from "@/lib/shows";
+import { api, guestTab, session } from "@/lib/api";
+import { useLive } from "@/lib/live";
+import { ActivityFeed, GuestList, HostBanner, OwnedShows } from "./GuestList";
 import type { Block, Show, Stats, Ticket } from "@/lib/types";
 import s from "./Organizer.module.css";
 
@@ -60,15 +61,33 @@ type EventRow = Stats & { show: Show };
 const message = (err: unknown) =>
   err instanceof Error ? err.message : "Please try again.";
 
-export default function Organizer() {
+type OrganizerProps = {
+  catalog: Show[];
+  onCreate: () => void;
+  onBook: (show: Show) => void;
+  focusId?: string;
+  onFocusChange?: (id: string) => void;
+};
+
+export default function Organizer({
+  catalog: shows,
+  onCreate,
+  onBook,
+  focusId = "",
+  onFocusChange,
+}: OrganizerProps) {
   const [stats, setStats] = useState<Stats[]>([]);
   const [error, setError] = useState("");
   const [locked, setLocked] = useState(false);
   const [canSignOut, setCanSignOut] = useState(false);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<Tab>("Overview");
-  const [eventId, setEventId] = useState("");
-  const [detail, setDetail] = useState(false);
+  const [eventId, setEventId] = useState(focusId);
+  const [detail, setDetail] = useState(!!focusId);
+  const [samples, setSamples] = useState(false);
+  const [canCreate, setCanCreate] = useState(false);
+  const [loadingShow, setLoadingShow] = useState(false);
+  const handledFocus = useRef(focusId);
 
   const latest = useRef(0);
   const refresh = useCallback(async () => {
@@ -99,13 +118,39 @@ export default function Organizer() {
     };
   }, [locked, refresh]);
 
+  // An event can be published from an already mounted dashboard. Reload its
+  // metrics immediately, and support direct links and browser navigation.
+  useEffect(() => {
+    if (focusId === handledFocus.current) return;
+    handledFocus.current = focusId;
+    setTab("Overview");
+    setEventId(focusId);
+    setDetail(!!focusId);
+    setSamples(false);
+    if (!focusId) {
+      setLoadingShow(false);
+      return;
+    }
+    let active = true;
+    setLoadingShow(true);
+    void refresh().finally(() => {
+      if (active) setLoadingShow(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [focusId, refresh]);
+
   const hasEvents = stats.length > 0;
   useEffect(() => {
     if (!hasEvents) return;
     let active = true;
-    api<{ demo: boolean }>("session")
-      .then(({ demo }) => {
-        if (active) setCanSignOut(!demo);
+    session()
+      .then(({ demo, offline }) => {
+        if (active) {
+          setCanSignOut(!demo);
+          setCanCreate(demo && !offline && !guestTab());
+        }
       })
       .catch(() => {
         if (active) setCanSignOut(true);
@@ -145,8 +190,37 @@ export default function Organizer() {
     const row = stats.find((item) => item.eventId === show.id);
     return row ? [{ ...row, show }] : [];
   });
+  const owned = events.filter((event) => event.eventId.startsWith("show-"));
+  const examples = events.filter((event) => !event.eventId.startsWith("show-"));
+  const showSamples = !owned.length || samples;
   const current =
-    events.find((event) => event.eventId === eventId) ?? events[0];
+    events.find((event) => event.eventId === eventId) ??
+    (detail && eventId
+      ? undefined
+      : ((showSamples ? examples : owned)[0] ?? events[0]));
+
+  useLive(
+    (detail || tab !== "Overview") && current?.eventId.startsWith("show-")
+      ? current.eventId
+      : "",
+    refresh,
+  );
+
+  function updateFocus(id: string) {
+    setLoadingShow(false);
+    const next = id.startsWith("show-") ? id : "";
+    if (next === handledFocus.current) return;
+    handledFocus.current = next;
+    onFocusChange?.(next);
+  }
+  function inspect(id: string) {
+    setTab("Overview");
+    setEventId(id);
+    setDetail(true);
+    setSamples(!id.startsWith("show-"));
+    updateFocus(id);
+    window.scrollTo({ top: 0 });
+  }
 
   function navigate(next: Tab, id = eventId) {
     if (tab === next && eventId === id && !detail) return;
@@ -154,6 +228,7 @@ export default function Organizer() {
 
     setTab(next);
     setEventId(id);
+    updateFocus(next === "Overview" ? "" : id);
     window.scrollTo({ top: 0 });
   }
 
@@ -205,6 +280,11 @@ export default function Organizer() {
       <div className={s.heading}>
         <div className={s.row}>
           <h1>Organizer</h1>
+          {canCreate && (
+            <button className={s.primary + " " + s.create} onClick={onCreate}>
+              <Plus size={17} /> Create event
+            </button>
+          )}
           {canSignOut && hasEvents && (
             <button className={s.signout} disabled={busy} onClick={signOut}>
               <LogOut size={15} />
@@ -233,7 +313,25 @@ export default function Organizer() {
           </button>
         </p>
       )}
-      {!current && !error && <p role="status">Loading events…</p>}
+      {!current &&
+        !error &&
+        (hasEvents &&
+        !loadingShow &&
+        detail &&
+        !stats.some((row) => row.eventId === eventId) ? (
+          <div className={s.panel}>
+            <p>
+              This organizer link is private to the browser that published the
+              event.
+            </p>
+            <button className={s.back} onClick={() => navigate("Overview", "")}>
+              <ArrowLeft size={16} />
+              All events
+            </button>
+          </div>
+        ) : (
+          <p role="status">Loading events…</p>
+        ))}
       {current &&
         (tab === "Overview" ? (
           detail ? (
@@ -241,18 +339,55 @@ export default function Organizer() {
               key={current.eventId}
               event={current}
               navigate={navigate}
-              back={() => setDetail(false)}
+              back={() => navigate("Overview")}
+              refresh={refresh}
+              onBook={onBook}
             />
           ) : (
-            <Overview
-              events={events}
-              navigate={navigate}
-              inspect={(id) => {
-                setEventId(id);
-                setDetail(true);
-                window.scrollTo({ top: 0 });
-              }}
-            />
+            <>
+              <div className={s.scope}>
+                {owned.length ? (
+                  <>
+                    <button
+                      aria-pressed={!showSamples}
+                      onClick={() => {
+                        setSamples(false);
+                        setEventId(owned[0].eventId);
+                      }}
+                    >
+                      My events <span>{owned.length}</span>
+                    </button>
+                    {!!examples.length && (
+                      <button
+                        aria-pressed={showSamples}
+                        onClick={() => {
+                          setSamples(true);
+                          setEventId(examples[0]?.eventId ?? "");
+                        }}
+                      >
+                        Sample events <span>{examples.length}</span>
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <p>
+                    <b>Sample events</b> ·{" "}
+                    {canCreate
+                      ? "Create an event to share a live seating map and track your own sales."
+                      : "Revenue and attendance include sample orders."}
+                  </p>
+                )}
+              </div>
+              {showSamples && examples.length ? (
+                <Overview
+                  events={examples}
+                  navigate={navigate}
+                  inspect={inspect}
+                />
+              ) : (
+                <OwnedShows events={owned} inspect={inspect} />
+              )}
+            </>
           )
         ) : (
           <>
@@ -277,10 +412,7 @@ export default function Organizer() {
               </span>
               <button
                 className={s.back}
-                onClick={() => {
-                  setTab("Overview");
-                  setDetail(true);
-                }}
+                onClick={() => inspect(current.eventId)}
               >
                 <BarChart3 size={16} />
                 Event stats
@@ -331,6 +463,11 @@ const metricValue = (event: EventRow, metric: Metric) =>
 function useSections(event: EventRow) {
   const [rows, setRows] = useState<Section[]>([]);
   const [error, setError] = useState("");
+  // A sale and reversal can replace an order between polls while counts stay
+  // identical. A new stats response supplies a fresh blocks array.
+  const layoutKey = event.show.published
+    ? event.blocks
+    : JSON.stringify(event.blocks);
   useEffect(() => {
     let active = true;
     api<Section[]>("sectionStats", { eventId: event.eventId })
@@ -346,7 +483,7 @@ function useSections(event: EventRow) {
     return () => {
       active = false;
     };
-  }, [event]);
+  }, [event.eventId, event.sold, event.checkedIn, event.held, layoutKey]);
   return { rows, error };
 }
 
@@ -599,10 +736,14 @@ function Breakdown({
   event,
   navigate,
   back,
+  refresh,
+  onBook,
 }: {
   event: EventRow;
   navigate: Navigate;
   back: () => void;
+  refresh: () => Promise<void>;
+  onBook: (show: Show) => void;
 }) {
   const { rows, error } = useSections(event);
   const [selected, setSelected] = useState("");
@@ -631,39 +772,56 @@ function Breakdown({
         <ArrowLeft size={16} />
         All events
       </button>
-      <div
-        className={s.banner}
-        style={{
-          backgroundImage:
-            'linear-gradient(90deg,#131215 8%,#131215aa 55%,#13121555),url("' +
-            event.show.image +
-            '")',
-        }}
-      >
-        <div>
-          <h2>{event.show.title}</h2>
-          <span>
-            {date.format(new Date(event.show.date))} · {event.show.venue} ·{" "}
-            {event.show.city}
-          </span>
+      {event.eventId.startsWith("show-") ? (
+        <>
+          <HostBanner
+            event={event}
+            onBook={() => onBook(event.show)}
+            edit={() => navigate("Venue builder", event.eventId)}
+            scan={() => navigate("Check-in", event.eventId)}
+          />
+          <ActivityFeed event={event} />
+          <GuestList
+            event={event}
+            refresh={refresh}
+            onBook={() => onBook(event.show)}
+          />
+        </>
+      ) : (
+        <div
+          className={s.banner}
+          style={{
+            backgroundImage:
+              'linear-gradient(90deg,#131215 8%,#131215aa 55%,#13121555),url("' +
+              event.show.image +
+              '")',
+          }}
+        >
+          <div>
+            <h2>{event.show.title}</h2>
+            <span>
+              {date.format(new Date(event.show.date))} · {event.show.venue} ·{" "}
+              {event.show.city}
+            </span>
+          </div>
+          <div className={s.actions}>
+            <button
+              className={s.secondary}
+              onClick={() => navigate("Venue builder", event.eventId)}
+            >
+              <LayoutGrid size={16} />
+              Edit layout
+            </button>
+            <button
+              className={s.primary}
+              onClick={() => navigate("Check-in", event.eventId)}
+            >
+              <ScanLine size={16} />
+              Check-in
+            </button>
+          </div>
         </div>
-        <div className={s.actions}>
-          <button
-            className={s.secondary}
-            onClick={() => navigate("Venue builder", event.eventId)}
-          >
-            <LayoutGrid size={16} />
-            Edit layout
-          </button>
-          <button
-            className={s.primary}
-            onClick={() => navigate("Check-in", event.eventId)}
-          >
-            <ScanLine size={16} />
-            Check-in
-          </button>
-        </div>
-      </div>
+      )}
       <div className={s.tools}>
         <section className={s.panel}>
           <div className={s.row}>
@@ -1331,16 +1489,21 @@ function Builder({ event, refresh }: ToolProps) {
       ? "The live layout changed. Reset to load the new layout before editing."
       : event.held
         ? "Publishing is paused while guests have active seat holds."
-        : conflicts.length
-          ? "Separate " +
-            conflicts.map((b) => b.name || "Untitled").join(" and ") +
-            " to leave space for seats and labels."
-          : blocks.some((b) => !b.name.trim() || !b.price || !b.cols || !b.rows)
-            ? "Complete all section fields."
-            : new Set(blocks.map((b) => b.name.trim().toLowerCase())).size <
-                blocks.length
-              ? "Section names must be unique."
-              : "";
+        : event.show.published &&
+            (capacity > 300 || blocks.some((b) => b.price > 500))
+          ? "Published events allow up to 300 seats at $500 each."
+          : conflicts.length
+            ? "Separate " +
+              conflicts.map((b) => b.name || "Untitled").join(" and ") +
+              " to leave space for seats and labels."
+            : blocks.some(
+                  (b) => !b.name.trim() || !b.price || !b.cols || !b.rows,
+                )
+              ? "Complete all section fields."
+              : new Set(blocks.map((b) => b.name.trim().toLowerCase())).size <
+                  blocks.length
+                ? "Section names must be unique."
+                : "";
 
   useEffect(() => {
     if (!draft) return;
@@ -1776,7 +1939,11 @@ function Builder({ event, refresh }: ToolProps) {
           </label>
           <div className={s.fields}>
             {(["rows", "cols", "price"] as const).map((field) => {
-              const max = { rows: 17, cols: 28, price: 10000 }[field];
+              const max = {
+                rows: 17,
+                cols: 28,
+                price: event.show.published ? 500 : 10000,
+              }[field];
               return (
                 <label key={field}>
                   {{ rows: "Rows", cols: "Columns", price: "Price ($)" }[field]}

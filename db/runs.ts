@@ -177,8 +177,12 @@ export function runRace(kind: Scenario, buyers: number) {
 }
 
 // The catalog exposes totals and the current buyer's deadline, never seat IDs or other identities.
-export async function listings(owner: string, suffix = "") {
-  const ids = await venueIds(suffix);
+export async function listings(
+  owner: string,
+  suffix = "",
+  extra: Map<string, string> = new Map(),
+) {
+  const ids = [...(await venueIds(suffix)), ...extra.keys()];
   const records = await connection`
  select e.id, e.blocks,
   array(select seat->>'id' from encore.tickets where event_id=e.id) as sold,
@@ -197,7 +201,7 @@ export async function listings(owner: string, suffix = "") {
           available: available.filter((s) => s.price === price).length,
         }));
       return [
-        visibleId(r.id),
+        extra.get(r.id) ?? visibleId(r.id),
         {
           capacity: all.length,
           available: available.length,

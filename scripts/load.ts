@@ -135,7 +135,7 @@ async function audit(sql: Sql, expected: Map<string, Order>) {
 }
 
 async function burst(kind: Kind, clients: Buyer[], seats: Seat[], sql: Sql) {
-  await sql`truncate encore.holds, encore.tickets`;
+  await sql`truncate encore.holds, encore.tickets cascade`;
   const groups = Math.floor(seats.length / 3);
   // Each triplet has competing carts [A,B] and [C,B], making the expected
   // outcome independent of scheduler order. Exactly one cart must clear.
@@ -242,7 +242,7 @@ async function burst(kind: Kind, clients: Buyer[], seats: Seat[], sql: Sql) {
 }
 
 async function collisions(clients: Buyer[], seat: Seat, sql: Sql) {
-  await sql`truncate encore.holds, encore.tickets`;
+  await sql`truncate encore.holds, encore.tickets cascade`;
   const original = clients[0].cookie;
   const cookies = clients.map((c) => c.cookie);
   const body = { eventId, seatIds: [seat.id], key: randomUUID() };
@@ -316,7 +316,7 @@ async function load() {
     await admin.unsafe("create database " + dbName);
     target.pathname = "/" + dbName;
     process.env.DATABASE_URL = target.href;
-    sql = postgres(target.href, { max: 1 });
+    sql = postgres(target.href, { max: 1, onnotice: () => {} });
     const [pg] =
       await sql`select current_database() as database,current_setting('server_version') as server_version`;
     assert.equal(pg.database, dbName, "Expected a disposable database");
@@ -327,7 +327,7 @@ async function load() {
     } finally {
       await db.close();
     }
-    await sql`truncate encore.tickets, encore.holds`;
+    await sql`truncate encore.tickets, encore.holds cascade`;
     server = spawn(
       process.execPath,
       [
@@ -442,6 +442,7 @@ async function load() {
         0,
       );
       console.log("✓ All three streamed race modes reconcile and clean up");
+      await (await import("./published")).verifyPublished(origin);
     }
     return {
       generatedAt: new Date().toISOString(),

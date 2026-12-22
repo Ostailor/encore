@@ -783,3 +783,48 @@
   min-height: 44px;
   font-size: 14px;
 }
+.manageEvent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+  color: #ff9b7c;
+  border-top: 1px solid #ffffff14;
+  padding: 14px 8px;
+  font-weight: 700;
+  font-size: 14px;
+  text-decoration: none;
+}
+.manageEvent:hover {
+  color: white;
+}
+.listing h2,
+.listing p,
+.art h2,
+.info p,
+.scan h2 {
+  overflow-wrap: anywhere;
+}
+.return {
+  display: block;
+  margin: 12px auto;
+  color: #c1c1ca;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.confirm button {
+  margin-top: 18px;
+  text-align: center;
+  width: 100%;
+}
+.confirm strong {
+  color: white;
+}
+.confirm p[role="alert"] {
+  color: #ffa48c;
+}
+.notice a {
+  color: #ff987b;
+  white-space: nowrap;
+}

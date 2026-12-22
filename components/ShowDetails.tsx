@@ -121,7 +121,9 @@ export default function ShowDetails({
           </div>
           <div>
             <small>{show.category}</small>
-            <h2>{show.title}</h2>
+            <h2 className={show.published ? s.sharedTitle : undefined}>
+              {show.title}
+            </h2>
             <strong>{show.subtitle}</strong>
           </div>
         </div>
@@ -150,7 +152,11 @@ export default function ShowDetails({
             <MapPin />
             {show.venue} · {show.city}
           </div>
-          <p>{notes[show.id]}</p>
+          <p>
+            {show.published
+              ? "This is a shared demo event. Everyone with the invitation sees the same seats. Checkout is free and issues a scannable demo ticket."
+              : notes[show.id]}
+          </p>
           {listing && (
             <>
               <h3>

@@ -32,6 +32,9 @@ export async function migrate() {
   await connection.unsafe(
     await readFile("db/20261222011935_showcase.sql", "utf8"),
   );
+  await connection.unsafe(
+    await readFile("db/20261222045739_programs.sql", "utf8"),
+  );
 }
 export async function seed() {
   for (const [index, show] of shows.entries()) {
@@ -87,6 +90,24 @@ function asTicket({
     purchasedAt: purchasedAt.toISOString(),
   };
 }
+async function journal(
+  tx: Tx,
+  kind: "held" | "released" | "sold" | "cancelled" | "checked_in",
+  order: { id: string; eventId: string; owner: string; total: number },
+  seats: Seat[],
+  ticketId?: string,
+) {
+  if (!order.eventId.startsWith("venue-")) return;
+  const names = seats.map(
+    (seat) => seat.section + " · " + seat.row + seat.number,
+  );
+  await tx.execute(sql`insert into encore.activity(event_id,order_id,ticket_id,buyer,kind,seats,amount)
+ values (${order.eventId},${order.id},${ticketId ?? null},${order.owner},${kind},array[${sql.join(
+   names.map((n) => sql`${n}`),
+   sql`,`,
+ )}]::text[],${order.total})`);
+}
+
 async function signal(tx: Tx, eventId: string) {
   await tx
     .insert(updates)
@@ -241,6 +262,7 @@ export async function reserve(
           total: chosen.reduce((sum, s) => sum + s.price, 0),
         })
         .returning();
+      if (eventId.startsWith("venue-")) await journal(tx, "held", row, chosen);
       await signal(tx, eventId);
       return asHold(row);
     },
@@ -274,8 +296,15 @@ export async function getHold(id: string, userId: string): Promise<Hold> {
 export async function release(id: string, userId: string) {
   await db.transaction(
     async (tx) => {
-      const { hold } = await lockedHold(tx, id, userId);
-      if (hold.status !== "held") return;
+      const { hold, blocks, valid } = await lockedHold(tx, id, userId);
+      if (!valid) return;
+      if (hold.eventId.startsWith("venue-"))
+        await journal(
+          tx,
+          "released",
+          hold,
+          expand(blocks).filter((s) => hold.seats.includes(s.id)),
+        );
       await tx
         .update(holds)
         .set({ status: "released" })
@@ -319,6 +348,8 @@ export async function fulfill(
           })),
         )
         .returning();
+      if (hold.eventId.startsWith("venue-"))
+        await journal(tx, "sold", hold, seats);
       await signal(tx, hold.eventId);
       return issued.sort((a, b) => a.id.localeCompare(b.id)).map(asTicket);
     },
@@ -338,6 +369,40 @@ export async function checkIn(
   ticketId: string,
   eventId: string,
 ): Promise<Ticket> {
+  if (eventId.startsWith("venue-"))
+    return db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(sales)
+        .set({ checkedIn: true })
+        .where(
+          and(
+            eq(sales.id, ticketId),
+            eq(sales.eventId, eventId),
+            eq(sales.checkedIn, false),
+          ),
+        )
+        .returning();
+      if (!row) {
+        const [existing] = await tx
+          .select({ id: sales.id })
+          .from(sales)
+          .where(and(eq(sales.id, ticketId), eq(sales.eventId, eventId)));
+        throw new InventoryError(
+          existing
+            ? "Ticket already checked in."
+            : "Invalid ticket for this event.",
+        );
+      }
+      await journal(
+        tx,
+        "checked_in",
+        { id: row.holdId!, eventId, owner: row.owner, total: row.seat.price },
+        [row.seat],
+        ticketId,
+      );
+      await signal(tx, eventId);
+      return asTicket(row);
+    });
   const match = and(eq(sales.id, ticketId), eq(sales.eventId, eventId));
   const [row] = await db
     .update(sales)
@@ -349,7 +414,10 @@ export async function checkIn(
     throw new InventoryError("Ticket already checked in.");
   throw new InventoryError("Invalid ticket for this event.");
 }
-export async function stats(ids = shows.map((s) => s.id)): Promise<Stats[]> {
+export async function stats(
+  ids = shows.map((s) => s.id),
+  catalog: { id: string }[] = shows,
+): Promise<Stats[]> {
   const rows = await db
     .select({
       eventId: events.id,
@@ -363,7 +431,7 @@ export async function stats(ids = shows.map((s) => s.id)): Promise<Stats[]> {
     .leftJoin(sales, eq(sales.eventId, events.id))
     .where(inArray(events.id, ids))
     .groupBy(events.id);
-  return shows.flatMap((show, i) =>
+  return catalog.flatMap((show, i) =>
     rows
       .filter((row) => row.eventId === ids[i])
       .map((row) => ({
@@ -418,5 +486,55 @@ export async function startingPrices(): Promise<Record<string, number>> {
     );
   return Object.fromEntries(
     rows.map((e) => [e.id, Math.min(...e.blocks.map((b) => b.price))]),
+  );
+}
+
+// Only published demo tickets can be returned. Deleting the unscanned row
+// competes directly with the scanner's conditional UPDATE. Neither path can
+// claim a ticket that the other path has already consumed.
+export async function cancelTicket(
+  id: string,
+  eventId: string,
+  userId: string,
+) {
+  if (!eventId.startsWith("venue-"))
+    throw new InventoryError("This ticket cannot be returned.");
+  return db.transaction(
+    async (tx) => {
+      const match = and(
+        eq(sales.id, id),
+        eq(sales.owner, userId),
+        eq(sales.eventId, eventId),
+      );
+      const [item] = await tx
+        .select({ seat: sales.seat })
+        .from(sales)
+        .where(match);
+      if (item) await lockCart(tx, eventId, userId, [item.seat.id]);
+      const [row] = await tx
+        .delete(sales)
+        .where(and(match, eq(sales.checkedIn, false)))
+        .returning();
+      if (!row) {
+        const [cancelled] = await tx.execute(
+          sql`select id from encore.activity where ticket_id=${id} and event_id=${eventId} and buyer=${userId} and kind='cancelled'`,
+        );
+        if (cancelled) return;
+        throw new InventoryError(
+          item
+            ? "A checked-in ticket cannot be cancelled."
+            : "Ticket not found in this wallet.",
+        );
+      }
+      await journal(
+        tx,
+        "cancelled",
+        { id: row.holdId!, eventId, owner: userId, total: row.seat.price },
+        [row.seat],
+        id,
+      );
+      await signal(tx, eventId);
+    },
+    { isolationLevel: "read committed" },
   );
 }

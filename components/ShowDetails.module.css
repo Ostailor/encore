@@ -158,3 +158,17 @@
     border-radius: 24px 24px 0 0;
   }
 }
+.photo h2 {
+  overflow-wrap: anywhere;
+}
+.photo:has(.sharedTitle) {
+  height: auto;
+  min-height: 255px;
+}
+.photo .sharedTitle {
+  font-size: clamp(30px, 5vw, 42px);
+}
+.body > div,
+.photo strong {
+  overflow-wrap: anywhere;
+}

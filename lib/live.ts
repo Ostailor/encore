@@ -9,6 +9,11 @@ const client =
         auth: { persistSession: false, autoRefreshToken: false },
       })
     : null;
+const channels = new Map<string, string>();
+export function rememberChannel(show: { id: string; channel?: string }) {
+  if (show.channel) channels.set(show.id, show.channel);
+}
+let subscription = 0;
 export function useLive(eventId: string, refresh: () => void) {
   const callback = useRef(refresh);
   useEffect(() => {
@@ -25,9 +30,9 @@ export function useLive(eventId: string, refresh: () => void) {
       void session()
         .then(({ suffix, offline }) => {
           if (disposed || offline) return;
-          const id = eventId + (suffix || "");
+          const id = channels.get(eventId) ?? eventId + (suffix || "");
           const channel = client
-            .channel("seats:" + id)
+            .channel("seats:" + id + ":" + ++subscription)
             .on(
               "postgres_changes",
               {
@@ -44,7 +49,10 @@ export function useLive(eventId: string, refresh: () => void) {
           };
         })
         .catch(() => {});
-    const timer = setInterval(sync, client ? 8000 : 1500);
+    const timer = setInterval(
+      sync,
+      client ? (eventId.startsWith("show-") ? 4000 : 8000) : 1500,
+    );
     window.addEventListener("focus", sync);
     document.addEventListener("visibilitychange", sync);
     return () => {
