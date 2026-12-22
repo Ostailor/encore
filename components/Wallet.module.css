@@ -1,0 +1,148 @@
+.wallet {
+  padding: 48px 0 75px;
+}
+.wallet h1 {
+  font-size: 40px;
+  letter-spacing: -2px;
+}
+.wallet > p {
+  margin: 8px 0 32px;
+  color: #aaaab4;
+}
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 352px), 1fr));
+  gap: 28px;
+}
+.ticket {
+  max-width: 430px;
+  padding: 2px;
+  background: linear-gradient(
+    120deg,
+    #f9af70,
+    #d9a3ff,
+    #74f6eb,
+    #9f82f9,
+    #ffbda6,
+    #9ce9ff,
+    #fff2be
+  );
+  background-size: 190% 140%;
+  border-radius: 26px;
+  animation: foil 6s ease-in-out infinite alternate;
+  mask:
+    radial-gradient(
+        circle at 0 calc(100% - 245px),
+        transparent 11px,
+        black 12px
+      )
+      intersect,
+    radial-gradient(
+      circle at 100% calc(100% - 245px),
+      transparent 11px,
+      black 12px
+    );
+}
+@keyframes foil {
+  to {
+    background-position: 98% 100%;
+  }
+}
+.content {
+  background: #131317;
+  border-radius: 24px;
+  overflow: hidden;
+}
+.art {
+  height: 192px;
+  background-size: cover;
+  background-position: 70% center;
+  padding: 22px 26px 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.art span,
+.actions button,
+.used {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.art span {
+  font-weight: 800;
+  background: #0c0c0e99;
+  backdrop-filter: blur(8px);
+  width: fit-content;
+  border-radius: 20px;
+  font-size: 13px;
+  padding: 6px 12px;
+}
+.art h2 {
+  font-size: 33px;
+  letter-spacing: -1.4px;
+  line-height: 1.1;
+}
+.info {
+  padding: 10px 26px 26px;
+  font-size: 14px;
+}
+.info p {
+  color: #bababf;
+  margin: 4px 0 23px;
+  font-size: 13px;
+}
+.row {
+  display: flex;
+  justify-content: space-between;
+}
+.row small,
+.row b {
+  display: block;
+}
+.row small {
+  text-transform: uppercase;
+  color: #bbbbc6;
+  font-size: 10px;
+  letter-spacing: 1.3px;
+}
+.row b {
+  font-size: 19px;
+  margin-top: 4px;
+}
+.stub {
+  height: 243px;
+  padding: 22px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  border-top: 2px dashed #ffffff42;
+  background: linear-gradient(
+    128deg,
+    #ff915929,
+    #dea0ff36,
+    #6ce1f040,
+    #a95aff30,
+    #ff95532e
+  );
+  background-size: 170% 120%;
+  animation: foil 5s ease-in-out infinite alternate;
+}
+.stub > canvas {
+  border-radius: 13px;
+}
+.actions {
+  display: flex;
+  gap: 24px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.actions svg {
+  width: 15px;
+}
+.used {
+  color: #91fcd8;
+  font-size: 20px;
+}

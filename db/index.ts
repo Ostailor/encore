@@ -1,0 +1,397 @@
+import { readFile } from "node:fs/promises";
+import { and, eq, inArray, or, arrayOverlaps, sql, desc } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import type { Block, Seat, Hold, Ticket, Stats } from "../lib/types";
+import { shows } from "../lib/shows";
+import { events, holds, sales, updates } from "./schema";
+import { layout, expand, InventoryError, validatedLayout } from "./layout";
+export { InventoryError };
+
+const globalDB = globalThis as typeof globalThis & {
+  encoreConnection?: ReturnType<typeof postgres>;
+};
+const connection = (globalDB.encoreConnection ??= postgres(
+  process.env.DATABASE_URL ?? "",
+  {
+    prepare: false,
+    max: Number(process.env.ENCORE_DB_POOL ?? 12),
+    idle_timeout: 20,
+    onnotice: () => {},
+  },
+));
+const db = drizzle(connection);
+export async function close() {
+  await connection.end();
+}
+export async function migrate() {
+  await connection.unsafe(
+    await readFile("db/20261222001258_inventory.sql", "utf8"),
+  );
+}
+export async function seed() {
+  for (const [index, show] of shows.entries()) {
+    await db.transaction(async (tx) => {
+      const blocks = layout(show.price);
+      const [created] = await tx
+        .insert(events)
+        .values({ id: show.id, blocks })
+        .onConflictDoNothing()
+        .returning();
+      if (!created) return;
+      const seats = expand(blocks).filter(
+        (_, i) =>
+          i > 1 && (i * 137 + index * 17) % 293 < 65 + ((index * 53) % 117),
+      );
+      await tx.insert(sales).values(
+        seats.map((seat, i) => ({
+          eventId: show.id,
+          owner: "sample",
+          seat: { ...seat, status: "sold" as const },
+          checkedIn: i % 7 < 1 + (index % 5),
+        })),
+      );
+    });
+  }
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type Reservation = typeof holds.$inferSelect;
+const active = and(
+  eq(holds.status, "held"),
+  sql`${holds.expiresAt} > statement_timestamp()`,
+);
+const expired = "Reservation expired.";
+
+function asHold({ id, eventId, seats, total, expiresAt }: Reservation): Hold {
+  return { id, eventId, seats, total, expiresAt: expiresAt.toISOString() };
+}
+function asTicket({
+  id,
+  eventId,
+  seat,
+  holdId,
+  checkedIn,
+  purchasedAt,
+}: typeof sales.$inferSelect): Ticket {
+  return {
+    id,
+    eventId,
+    seat,
+    holdId: holdId ?? undefined,
+    checkedIn,
+    purchasedAt: purchasedAt.toISOString(),
+  };
+}
+async function signal(tx: Tx, eventId: string) {
+  await tx
+    .insert(updates)
+    .values({ eventId })
+    .onConflictDoUpdate({
+      target: updates.eventId,
+      set: { changed: sql`clock_timestamp()` },
+    });
+}
+
+// Single lock order for every inventory write. READ COMMITTED ensures the next
+// statement sees the preceding writer's commit even after waiting on this lock.
+async function lock(tx: Tx, eventId: string) {
+  const [event] = await tx
+    .select()
+    .from(events)
+    .where(eq(events.id, eventId))
+    .for("update");
+  if (!event) throw new InventoryError("Event unavailable.");
+  return event.blocks;
+}
+
+export async function getSeats(
+  eventId: string,
+  userId: string,
+): Promise<{ seats: Seat[]; hold: Hold | null }> {
+  return db.transaction(
+    async (tx) => {
+      const [event] = await tx
+        .select()
+        .from(events)
+        .where(eq(events.id, eventId));
+      if (!event) throw new InventoryError("Event unavailable.");
+      const seats = expand(event.blocks);
+      const reservations = await tx
+        .select()
+        .from(holds)
+        .where(and(eq(holds.eventId, eventId), active));
+      const sold = await tx
+        .select({ id: sql<string>`${sales.seat}->>'id'` })
+        .from(sales)
+        .where(eq(sales.eventId, eventId));
+      const states = new Map<string, Seat["status"]>();
+      for (const h of reservations)
+        for (const id of h.seats)
+          states.set(id, h.owner === userId ? "mine" : "held");
+      for (const { id } of sold) states.set(id, "sold");
+      for (const seat of seats)
+        seat.status = states.get(seat.id) ?? "available";
+      const mine = reservations.find((h) => h.owner === userId);
+      return { seats, hold: mine ? asHold(mine) : null };
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
+}
+
+export async function reserve(
+  eventId: string,
+  userId: string,
+  seatIds: string[],
+  key: string,
+): Promise<Hold> {
+  if (
+    !seatIds.length ||
+    seatIds.length > 6 ||
+    new Set(seatIds).size !== seatIds.length
+  )
+    throw new InventoryError("Choose 1 to 6 distinct seats.");
+  const seats = seatIds.slice().sort();
+  return db.transaction(
+    async (tx) => {
+      const blocks = await lock(tx, eventId);
+      const [retry] = await tx
+        .select()
+        .from(holds)
+        .where(
+          and(
+            eq(holds.eventId, eventId),
+            eq(holds.owner, userId),
+            eq(holds.key, key),
+          ),
+        );
+      if (retry) {
+        if (JSON.stringify(seats) !== JSON.stringify(retry.seats))
+          throw new InventoryError(
+            "This request was already used for different seats.",
+          );
+        return asHold(retry);
+      }
+      const chosen = expand(blocks).filter((s) => seats.includes(s.id));
+      if (chosen.length !== seats.length)
+        throw new InventoryError(
+          "Venue layout changed. Please reselect seats.",
+        );
+      const claims = await tx
+        .select({ owner: holds.owner })
+        .from(holds)
+        .where(
+          and(
+            eq(holds.eventId, eventId),
+            active,
+            or(eq(holds.owner, userId), arrayOverlaps(holds.seats, seats)),
+          ),
+        );
+      if (claims.some((h) => h.owner === userId))
+        throw new InventoryError("Release your current reservation first.");
+      const unavailable = "Seat unavailable. Please choose again.";
+      if (claims.length) throw new InventoryError(unavailable);
+      const [sold] = await tx
+        .select({ id: sales.id })
+        .from(sales)
+        .where(
+          and(
+            eq(sales.eventId, eventId),
+            inArray(sql`${sales.seat}->>'id'`, seats),
+          ),
+        )
+        .limit(1);
+      if (sold) throw new InventoryError(unavailable);
+      const [row] = await tx
+        .insert(holds)
+        .values({
+          eventId,
+          owner: userId,
+          seats,
+          key,
+          total: chosen.reduce((sum, s) => sum + s.price, 0),
+        })
+        .returning();
+      await signal(tx, eventId);
+      return asHold(row);
+    },
+    { isolationLevel: "read committed" },
+  );
+}
+
+async function lockedHold(tx: Tx, id: string, userId: string) {
+  const [record] = await tx
+    .select({ eventId: holds.eventId })
+    .from(holds)
+    .where(and(eq(holds.id, id), eq(holds.owner, userId)));
+  if (!record) throw new InventoryError("Reservation not found.");
+  const blocks = await lock(tx, record.eventId);
+  const [row] = await tx
+    .select({ hold: holds, valid: sql<boolean>`${active}` })
+    .from(holds)
+    .where(eq(holds.id, id));
+  return { ...row, blocks };
+}
+
+export async function getHold(id: string, userId: string): Promise<Hold> {
+  const [record] = await db
+    .select()
+    .from(holds)
+    .where(and(eq(holds.id, id), eq(holds.owner, userId), active));
+  if (!record) throw new InventoryError(expired);
+  return asHold(record);
+}
+
+export async function release(id: string, userId: string) {
+  await db.transaction(
+    async (tx) => {
+      const { hold } = await lockedHold(tx, id, userId);
+      if (hold.status !== "held") return;
+      await tx
+        .update(holds)
+        .set({ status: "released" })
+        .where(eq(holds.id, id));
+      await signal(tx, hold.eventId);
+    },
+    { isolationLevel: "read committed" },
+  );
+}
+
+export async function fulfill(
+  id: string,
+  userId: string,
+  expectedCents?: number,
+): Promise<Ticket[]> {
+  return db.transaction(
+    async (tx) => {
+      const { hold, valid, blocks } = await lockedHold(tx, id, userId);
+      if (expectedCents !== undefined && expectedCents !== hold.total * 100)
+        throw new InventoryError("Payment amount mismatch.");
+      if (hold.status === "paid")
+        return (
+          await tx
+            .select()
+            .from(sales)
+            .where(eq(sales.holdId, id))
+            .orderBy(sales.id)
+        ).map(asTicket);
+      if (!valid) throw new InventoryError(expired);
+      const seats = expand(blocks).filter((s) => hold.seats.includes(s.id));
+      if (seats.length !== hold.seats.length) throw new InventoryError(expired);
+      await tx.update(holds).set({ status: "paid" }).where(eq(holds.id, id));
+      await tx.insert(sales).values(
+        seats.map((seat) => ({
+          eventId: hold.eventId,
+          seat: { ...seat, status: "sold" as const },
+          holdId: id,
+          owner: userId,
+        })),
+      );
+      await signal(tx, hold.eventId);
+      return (
+        await tx
+          .select()
+          .from(sales)
+          .where(eq(sales.holdId, id))
+          .orderBy(sales.id)
+      ).map(asTicket);
+    },
+    { isolationLevel: "read committed" },
+  );
+}
+export async function tickets(userId: string): Promise<Ticket[]> {
+  return (
+    await db
+      .select()
+      .from(sales)
+      .where(eq(sales.owner, userId))
+      .orderBy(desc(sales.purchasedAt), sales.id)
+  ).map(asTicket);
+}
+export async function checkIn(
+  ticketId: string,
+  eventId: string,
+): Promise<Ticket> {
+  const match = and(eq(sales.id, ticketId), eq(sales.eventId, eventId));
+  const [row] = await db
+    .update(sales)
+    .set({ checkedIn: true })
+    .where(and(match, eq(sales.checkedIn, false)))
+    .returning();
+  if (row) return asTicket(row);
+  if ((await db.select({ id: sales.id }).from(sales).where(match)).length)
+    throw new InventoryError("Ticket already checked in.");
+  throw new InventoryError("Invalid ticket for this event.");
+}
+export async function stats(): Promise<Stats[]> {
+  const rows = await db
+    .select({
+      eventId: events.id,
+      blocks: events.blocks,
+      sold: sql<number>`count(${sales.id})::int`,
+      revenue: sql<number>`coalesce(sum((${sales.seat}->>'price')::int),0)::int`,
+      checkedIn: sql<number>`count(*) filter(where ${sales.checkedIn})::int`,
+      held: sql<number>`(select coalesce(sum(cardinality(${holds.seats})),0)::int from ${holds} where ${holds.eventId} = ${events.id} and ${active})`,
+    })
+    .from(events)
+    .leftJoin(sales, eq(sales.eventId, events.id))
+    .where(
+      inArray(
+        events.id,
+        shows.map((s) => s.id),
+      ),
+    )
+    .groupBy(events.id);
+  return shows.flatMap((show) =>
+    rows
+      .filter((row) => row.eventId === show.id)
+      .map((row) => ({ ...row, capacity: expand(row.blocks).length })),
+  );
+}
+
+export async function saveLayout(eventId: string, newBlocks: Block[]) {
+  const blocks = validatedLayout(newBlocks);
+  const proposed = new Map(
+    expand(blocks).map((seat) => [seat.id, seat.section]),
+  );
+  await db.transaction(
+    async (tx) => {
+      await lock(tx, eventId);
+      const pending = await tx
+        .select({ id: holds.id })
+        .from(holds)
+        .where(and(eq(holds.eventId, eventId), active))
+        .limit(1);
+      if (pending.length)
+        throw new InventoryError(
+          "Please wait until active reservations expire or complete.",
+        );
+      const sold = await tx
+        .select({ seat: sales.seat })
+        .from(sales)
+        .where(eq(sales.eventId, eventId));
+      if (sold.some(({ seat }) => proposed.get(seat.id) !== seat.section))
+        throw new InventoryError(
+          "You cannot remove sold seats or rename their sections.",
+        );
+      await tx.update(events).set({ blocks }).where(eq(events.id, eventId));
+      await signal(tx, eventId);
+    },
+    { isolationLevel: "read committed" },
+  );
+}
+
+export async function startingPrices(): Promise<Record<string, number>> {
+  const rows = await db
+    .select()
+    .from(events)
+    .where(
+      inArray(
+        events.id,
+        shows.map((s) => s.id),
+      ),
+    );
+  return Object.fromEntries(
+    rows.map((e) => [e.id, Math.min(...e.blocks.map((b) => b.price))]),
+  );
+}

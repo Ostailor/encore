@@ -1,0 +1,55 @@
+export type Block = {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  rows: number;
+  cols: number;
+  price: number;
+};
+export type Show = {
+  id: string;
+  title: string;
+  subtitle: string;
+  venue: string;
+  city: string;
+  date: string;
+  category: string;
+  image: string;
+  price: number;
+  demand: boolean;
+};
+export type Seat = {
+  id: string;
+  section: string;
+  row: string;
+  number: number;
+  price: number;
+  x: number;
+  y: number;
+  status: "available" | "held" | "sold" | "mine";
+};
+export type Hold = {
+  id: string;
+  eventId: string;
+  seats: string[];
+  expiresAt: string;
+  total: number;
+};
+export type Ticket = {
+  holdId?: string;
+  id: string;
+  eventId: string;
+  seat: Seat;
+  checkedIn: boolean;
+  purchasedAt: string;
+};
+export type Stats = {
+  eventId: string;
+  sold: number;
+  capacity: number;
+  revenue: number;
+  checkedIn: number;
+  held: number;
+  blocks: Block[];
+};

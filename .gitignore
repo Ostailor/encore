@@ -1,0 +1,12 @@
+node_modules
+.next
+.env*
+!.env.example
+.local
+output/
+.playwright-cli
+*.log
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+.vercel
