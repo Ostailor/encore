@@ -1,8 +1,8 @@
 # Encore
 
-**[Open the live demo ↗](https://encore-ostailor.vercel.app/)** · [Try Race Lab](https://encore-ostailor.vercel.app/#lab) · [Explore the organizer dashboard](https://encore-ostailor.vercel.app/#organizer)
+**[Open the live demo ↗](https://encore-ostailor.vercel.app/)** · **[Publish a show](https://encore-ostailor.vercel.app/?create=1)** · [Try Race Lab](https://encore-ostailor.vercel.app/#lab) · [Explore the organizer dashboard](https://encore-ostailor.vercel.app/#organizer)
 
-No sign-up, installation or payment details required. Choose **Get tickets → Find seats → Seat view** to preview the stage, or run a 1,000-buyer race.
+No sign-up, installation or payment details required. Publish a show, open the guest window and try to reserve the same seat twice. Or [race 1,000 buyers](https://encore-ostailor.vercel.app/#lab) for the last seat.
 
 [![Verify](https://github.com/Ostailor/encore/actions/workflows/ci.yml/badge.svg)](https://github.com/Ostailor/encore/actions/workflows/ci.yml)
 [![Next.js](https://img.shields.io/badge/Next.js-16-111111?logo=nextdotjs)](package.json)
@@ -13,9 +13,33 @@ A full-stack ticketing platform with interactive seating, a simulated view from 
 
 **1,000 buyers. One seat. One ticket issued.** In a separate 288-seat sellout, replacing the event-wide write lock with ordered buyer and seat locks cut median completion time by **41.7%** on the local test machine.
 
-[Run locally](#run-locally) · [See the benchmarks](#how-encore-handles-a-sellout) · [Explore the architecture](#architecture) · [Inspect the test harness](scripts/load.ts)
+[Run locally](#run-locally) · [Try the box office](#run-your-own-box-office) · [See the benchmarks](#how-encore-handles-a-sellout) · [Explore the architecture](#architecture) · [Inspect the test harness](scripts/load.ts)
 
 ![Encore discovery page with Kai Mercer and the New York event calendar](docs/screenshots/discover.jpg)
+
+## Run your own box office
+
+1. [Create a show](https://encore-ostailor.vercel.app/?create=1) with the prefilled details or choose a cover, venue, price and seat count. **Publish event** opens the organizer dashboard. The link is unlisted.
+2. Select **Open guest window**. Back in the organizer, choose **Buy tickets**. Both windows can select the same seat. Reserve it in one and the other window loses its selection.
+3. Confirm the demo order in the winning window. Open the host dashboard to see revenue, attendance and the guest list. **View history** shows what happened to each order.
+4. Check in a guest, or cancel an unused pass from **My tickets** and sell the seat again. A checked-in pass cannot be cancelled. A cancelled QR code cannot admit the next buyer.
+
+In this live test the guest paid a simulated $90 for A1 and A2, cancelled A1 and used A2 for entry. The order history, $45 net sales total and one admission all agree. A1 is back on sale.
+
+![Live ticket orders, reservations and guest check-in for an unlisted event](docs/screenshots/box-office.jpg)
+
+<details>
+<summary><strong>See the creator and guest window</strong></summary>
+
+| Publish a show | Reserve seats as a guest |
+| :---: | :---: |
+| <img src="docs/screenshots/create-event.jpg" width="330" alt="An editable show with its ticket preview"> | <img src="docs/screenshots/guest-window.jpg" width="500" alt="Guest holding two studio seats in the same show"> |
+
+</details>
+
+The [publishing service](db/programs.ts) saves the event and seating plan in one transaction. A signed browser session owns the event. Buyers can share its inventory without seeing guest identities or receiving host privileges. A second tab can act as an independent buyer on the same device. The [transaction journal](db/20261222045739_programs.sql) records changes alongside the inventory writes, and expiration is calculated from database time.
+
+The [multi-session integration test](scripts/published.ts), part of `npm run load -- --smoke`, deliberately races a cancellation against admission. Both compete for the same ticket row. Exactly one succeeds. The suite also tests unauthorized access, purchase retries, resale and reconciliation between the journal and dashboard revenue.
 
 ## How Encore handles a sellout
 
@@ -212,12 +236,12 @@ Put the listener signing secret in `STRIPE_WEBHOOK_SECRET`. Keep the listener ru
 
 Vercel builds each push to [`main`](https://github.com/Ostailor/encore/tree/main) and publishes successful builds to [encore-ostailor.vercel.app](https://encore-ostailor.vercel.app/). [GitHub Actions](https://github.com/Ostailor/encore/actions/workflows/ci.yml) runs the test suite independently.
 
-The [Vercel deployment](https://encore-ostailor.vercel.app/) uses Vercel Hobby and Supabase Free. Checkout is simulated. A signed browser session isolates each visitor’s tickets, check-ins and venue edits. The first reservation or edit creates a private copy of that show. For shared inventory across separate browser profiles, use the local setup.
+The [Vercel deployment](https://encore-ostailor.vercel.app/) uses Vercel Hobby and Supabase Free. Checkout is simulated. The sample catalog gives each browser a private copy of a show when the visitor books or edits it. Newly published shows use shared inventory. Anyone with the invitation can buy demo seats. Only the originating browser can manage the event, view orders and check guests in. Use fictional details, and keep the host cookie to retain access.
 
-The hosted build uses PostgreSQL for waiting-room admission so it needs no separate Redis service. If the database is unavailable when the session starts, Encore offers a labeled browser-only demo. Race Lab caps live runs to protect the free quota. If capacity is unavailable it labels and plays a recorded PostgreSQL trace for the chosen scenario.
+The hosted build uses PostgreSQL for waiting-room admission so it needs no separate Redis service. If the database is unavailable when the session starts, Encore offers a labeled browser-only demo of the sample catalog. Shared event publishing requires a connection. Race Lab caps live runs to protect the free quota. If capacity is unavailable it labels and plays a recorded PostgreSQL trace for the chosen scenario.
 
 ## Scope
 
 Encore is a portfolio project. The [catalog](lib/shows.ts), [generated artwork](docs/artwork.md), locations, sales and attendance illustrate a fictional schedule. **Keep the shared `DEMO_MODE=true` configuration local.** It gives every visitor organizer access and simulates payment when Stripe is unconfigured. With both showcase and demo modes disabled, the full integration requires an `ORGANIZER_PASSWORD` for staff and sandbox credentials for checkout. Wallets use a 30-day browser session. Clearing cookies loses access to that wallet.
 
-The project uses a single organizer role and static, single-use QR credentials. A public ticketing service would also need account recovery, event-specific staff permissions, payment reconciliation and operational monitoring.
+Published events use browser-based host ownership and static, single-use QR credentials. A commercial ticketing service would also need account recovery, staff delegation, payment reconciliation and operational monitoring.

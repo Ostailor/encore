@@ -14,7 +14,7 @@ export function rememberChannel(show: { id: string; channel?: string }) {
   if (show.channel) channels.set(show.id, show.channel);
 }
 let subscription = 0;
-export function useLive(eventId: string, refresh: () => void) {
+export function useLive(eventId: string, refresh: () => void, poll = true) {
   const callback = useRef(refresh);
   useEffect(() => {
     callback.current = refresh;
@@ -49,10 +49,12 @@ export function useLive(eventId: string, refresh: () => void) {
           };
         })
         .catch(() => {});
-    const timer = setInterval(
-      sync,
-      client ? (eventId.startsWith("show-") ? 4000 : 8000) : 1500,
-    );
+    const timer = poll
+      ? setInterval(
+          sync,
+          client ? (eventId.startsWith("show-") ? 4000 : 8000) : 1500,
+        )
+      : undefined;
     window.addEventListener("focus", sync);
     document.addEventListener("visibilitychange", sync);
     return () => {
@@ -62,5 +64,5 @@ export function useLive(eventId: string, refresh: () => void) {
       window.removeEventListener("focus", sync);
       document.removeEventListener("visibilitychange", sync);
     };
-  }, [eventId]);
+  }, [eventId, poll]);
 }

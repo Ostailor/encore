@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { shows, formatDate } from "@/lib/shows";
 import { api } from "@/lib/api";
+import { useLive, rememberChannel } from "@/lib/live";
 import type { Show, Ticket } from "@/lib/types";
 import s from "./Wallet.module.css";
 
@@ -519,10 +520,12 @@ function Collection({
   items,
   paid,
   onCancel,
+  onWatch,
 }: {
   items: Ticket[];
   paid: string;
   onCancel: (t: Ticket) => void;
+  onWatch: (id: string) => void;
 }) {
   const [id, setId] = useState("");
   const [present, setPresent] = useState(false);
@@ -530,6 +533,10 @@ function Collection({
   const orders = ordersOf(items, paid);
   const all = orders.flat();
   const current = all.find((t) => t.id === id) ?? all[0];
+  useEffect(() => {
+    onWatch(current.show?.published ? current.eventId : "");
+    return () => onWatch("");
+  }, [current.eventId, onWatch]);
   const index = all.indexOf(current);
   const step = (n: number) =>
     setId(all[(index + n + all.length) % all.length].id);
@@ -668,6 +675,9 @@ export default function Wallet({
   paid: string;
 }) {
   const [items, setItems] = useState<Ticket[]>();
+  // Subscribe to the currently presented pass. The regular wallet refresh
+  // still reconciles changes to tickets from any other event.
+  const [watchId, setWatchId] = useState("");
   const [returning, setReturning] = useState<Ticket>();
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState("");
@@ -692,6 +702,7 @@ export default function Wallet({
   }
   const [offline, setOffline] = useState(false);
   const [retry, setRetry] = useState(0);
+  useLive(watchId, () => setRetry((n) => n + 1), false);
   const [delayed, setDelayed] = useState(false);
   const [dismissed, setDismissed] = useState("");
   const pending =
@@ -711,6 +722,7 @@ export default function Wallet({
       try {
         const next = await api<Ticket[]>("tickets");
         if (live) {
+          for (const item of next) if (item.show) rememberChannel(item.show);
           setItems(next);
           setOffline(false);
         }
@@ -799,6 +811,7 @@ export default function Wallet({
       {items && items.length > 0 ? (
         <Collection
           items={items}
+          onWatch={setWatchId}
           paid={paid}
           onCancel={(t) => {
             setFailure("");
