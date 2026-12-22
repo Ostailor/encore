@@ -5,68 +5,87 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](tsconfig.json)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)](db)
 
-A real-time ticketing platform that takes a fan from discovering a show to scanning a QR pass at the door.
+A full-stack ticketing platform with interactive seating, a simulated view from each seat, a digital wallet and a live concurrency lab.
 
-**100 buyers competed for one seat. One got a ticket. The other 99 received a seat conflict.** The same result held across three consecutive runs with 100 simultaneous PostgreSQL sessions.
+**1,000 buyers. One seat. One ticket issued.** In a separate 288-seat sellout, replacing the event-wide write lock with ordered buyer and seat locks cut median completion time by **41.7%** on the local test machine.
 
-[See the race](#100-buyers-one-seat) · [Explore the architecture](#architecture) · [Run locally](#run-locally) · [Review the test code](scripts/race.ts)
+[Run locally](#run-locally) · [See the benchmarks](#how-encore-handles-a-sellout) · [Explore the architecture](#architecture) · [Inspect the test harness](scripts/load.ts)
 
-![Encore discovery page with Kai Mercer featured above the New York event catalog](docs/screenshots/desktop.png)
+![Encore discovery page with Kai Mercer and the New York event calendar](docs/screenshots/discover.jpg)
 
-## From the seat map to the door
+## How Encore handles a sellout
 
-Pick a section and zoom in. A five-minute hold gives you time to check out. Other buyers see the seats become unavailable, and the wallet receives a separate QR pass for each seat.
+The original design locked an entire event while reserving a seat. A fan in the balcony could hold up a purchase in the pit. The new design locks the buyer and the specific seats in the cart. A shared lock keeps the venue layout stable while disjoint purchases proceed in parallel.
 
-![Interactive SVG seating plan with two adjacent Pit Center seats selected and a $378 total](docs/screenshots/seats.png)
+### Measured over HTTP
 
-| Discover | Wait for admission | Present a ticket |
+The [load harness](scripts/load.ts) opens 1,000 independent HTTP sessions against a production Next.js build, using a shared pool of 12 PostgreSQL connections. It verifies that all reservation requests were in flight at once. Winners complete demo checkout. Each run checks the database against the original carts, including seat IDs, owners and prices.
+
+| 1,000-buyer burst | Orders | Conflicts | Tickets | Earlier build | Seat locks | Less time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Last seat | 1 | 999 | 1 | 591 ms | 478 ms | **19.1%** |
+| Overlapping two-seat carts | 96 | 904 | 192 | 725 ms | 445 ms | **38.6%** |
+| 288-seat sellout | 288 | 712 | 288 | 952 ms | 555 ms | **41.7%** |
+
+Times are median burst duration across five paired runs per build. The complete ramp exercised **38,750 buyer journeys and 42,640 timed HTTP requests**. There were zero duplicate tickets and zero partial carts. In a separate check, 100 scanners submitted the same ticket and one admitted it.
+
+The client, server and PostgreSQL ran on one Apple M4 Pro. These measurements include local HTTP, application queueing, database work and demo fulfillment. They exclude setup, network travel over the internet, Stripe latency and the Redis waiting room. They measure short bursts. Sustained production capacity is still an open question.
+
+[Methodology, percentile tables and limitations](docs/load.md) · [Raw trials and timelines](docs/load.json) · [Earlier commit](https://github.com/Ostailor/encore/commit/05a08fb)
+
+### Try it in Race lab
+
+Choose **Last seat**, **Group carts** or **Sellout**. Each dot tracks a buyer. The server streams transaction outcomes, checks issued tickets and removes the temporary event. Replay the trace, scrub through completions, compare locking strategies or export the raw results.
+
+![Live sellout with 1,000 buyer tasks, 96 purchases, 904 conflicts, latency distribution and before-and-after measurements](docs/screenshots/race-lab.jpg)
+
+The [interactive lab](db/runs.ts) launches 100, 500 or 1,000 buyer tasks through the inventory service in one streaming request. Its sellout layout has 96 seats. The HTTP benchmark above uses separate clients and 288 seats. Both exercise the same reservation and fulfillment code.
+
+### Proving an unrelated purchase can finish
+
+The [database race](scripts/race.ts) holds the lock for A1 until PostgreSQL reports 100 waiting sessions. A 101st buyer purchases A3 **while all 100 are still blocked**. After A1 is released, one contender wins and 99 get a conflict. The test also covers expiry while waiting, overlapping carts, payment replay and duplicate scans. [Read the database results](docs/race.md).
+
+## From the map to the door
+
+The SVG map supports pan, zoom, keyboard navigation, price filters and automatic matching for one to six neighboring seats. The [seat finder tests](scripts/finder.ts) cover every occupancy pattern in a ten-seat row for each party size.
+
+![Two adjacent Pit Center seats selected with a sightline to the stage](docs/screenshots/seat-map.jpg)
+
+**Seat view** projects the stage and surrounding rows from the selected seat. Moving between sections changes the viewing angle and apparent distance. The [canvas renderer](components/SeatView.tsx) uses the organizer’s seating plan and estimated elevations. The view is illustrative.
+
+![Simulated view from Balcony Center A4 with controls to look around](docs/screenshots/sightline.jpg)
+
+| Discover | Reserve | Present a pass |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/mobile.png" width="265" alt="Mobile discovery with category filters"> | <img src="docs/screenshots/queue.png" width="265" alt="First in line for Pulse Festival"> | <img src="docs/screenshots/mobwallet.png" width="265" alt="Pulse Festival digital pass and QR code"> |
+| <img src="docs/screenshots/phone.jpg" width="265" alt="Mobile catalog"> | <img src="docs/screenshots/checkout.jpg" width="265" alt="Five-minute hold and checkout"> | <img src="docs/screenshots/wallet.jpg" width="265" alt="A two-pass order in the mobile wallet"> |
 
 <details>
-<summary><strong>See checkout, organizer analytics, venue editing and check-in</strong></summary>
+<summary><strong>See the event calendar, pricing and check-in scanner</strong></summary>
 
-### Checkout
+| Calendar | Live prices | Successful check-in |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/agenda.jpg" width="260" alt="Events in date order"> | <img src="docs/screenshots/event.jpg" width="350" alt="Available tickets by price tier"> | <img src="docs/screenshots/checked.jpg" width="260" alt="A successful check-in and updated attendance"> |
 
-The server calculates the price from the venue layout. Reopening the show in the same browser restores the hold and its original deadline.
-
-![Order summary, countdown timer and Stripe sandbox checkout](docs/screenshots/hold.png)
-
-### Organizer overview
-
-Revenue uses the price saved at purchase. Attendance comes from successful ticket scans. The demo includes sample orders and check-ins for nine events.
-
-![Revenue, ticket counts, attendance, top events and seat utilization](docs/screenshots/organizer.png)
-
-### Venue builder
-
-Drag sections or use the arrow keys. The server rejects overlaps, edits during active holds, and changes that would remove or relabel a sold seat.
-
-![Drag-and-drop venue editor with a selected section and editable pricing](docs/screenshots/builder.png)
-
-### Check-in
-
-Scan with a camera, upload a QR image, or paste a ticket ID. A conditional database update admits the ticket once, even when two scanners submit it simultaneously.
-
-![Successful check-in for Pit Center, row A, seat 5](docs/screenshots/checkin.png)
+Each pass has a separate QR code. A conditional update checks the event and admits the ticket only once. The scanner accepts camera input, an uploaded QR image or a ticket ID.
 
 </details>
 
-## 100 buyers, one seat
+## Organizer tools
 
-The [race harness](scripts/race.ts) creates a disposable database and locks the event row. It launches 100 independent buyers through the same [Drizzle reservation and fulfillment functions](db/index.ts) used by the app. Before releasing the lock, a separate connection checks `pg_stat_activity` to confirm all 100 sessions are actually waiting.
+Select a metric to rank events by revenue, sales, attendance or remaining seats. Each event has a section-level breakdown. Gross revenue uses prices recorded at purchase, so editing a section’s price preserves historical revenue.
 
-| Run | Simultaneous waiters | Successful purchases | Conflicts | Tickets in database | Elapsed |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 1 | 100 | 1 | 99 | 1 | 74 ms |
-| 2 | 100 | 1 | 99 | 1 | 75 ms |
-| 3 | 100 | 1 | 99 | 1 | 83 ms |
+![Organizer dashboard with event ranking, ticket sales and attendance](docs/screenshots/overview.jpg)
 
-Local PostgreSQL 17.11 on Apple silicon, Node.js 24.22.1. Timing starts at lock release and ends when every buyer settles. It excludes connection setup, HTTP, Redis, Stripe and rendering. [Full methodology and assertions](docs/race.md) · [Independent GitHub Actions run](https://github.com/Ostailor/encore/actions/runs/50934984016)
+<details>
+<summary><strong>Explore the section heatmap and venue editor</strong></summary>
 
-**Why it works.** Each writer locks the event row with `SELECT … FOR UPDATE`. The next statement checks the latest committed reservations and sales. The entire cart succeeds or fails together. A unique index on event and seat ID provides a second safeguard at ticket issuance.
+![Section performance and attendance for Luna Vale](docs/screenshots/sections.jpg)
 
-**The tradeoff.** Two customers reserving different seats for the same event also serialize. Different events proceed independently. The design keeps the lock order simple and payment calls outside the transaction. For a larger venue, the next experiment would be locking individual seat rows in a consistent order and measuring contention on mixed carts.
+Drag sections or use the arrow keys. The selected section has an explicit delete action, and draft edits support undo, redo and recovery in the same tab. The server rejects overlaps, publishing during active holds, and changes that remove or rename sold inventory.
+
+![Selected section, delete action, undo history, venue and pricing editor](docs/screenshots/editor.jpg)
+
+</details>
 
 ## Architecture
 
@@ -101,15 +120,15 @@ sequenceDiagram
     participant S as Stripe
     A->>API: Reserve A5
     B->>API: Reserve A5
-    API->>DB: A locks event and checks A5
-    API->>DB: B waits for the event lock
+    API->>DB: A locks buyer and seat A5
+    API->>DB: B waits for seat A5
     DB-->>API: Commit A's hold and notify subscribers
     API-->>A: Hold ID and five-minute deadline
     DB-->>API: B sees the committed hold
     API-->>B: 409 Seat unavailable
     A->>S: Complete hosted Checkout
     S->>API: Signed payment event
-    API->>DB: Lock event and validate hold
+    API->>DB: Lock buyer and seats, then validate hold
     alt Active and paid
         DB-->>API: Commit ticket and mark hold paid
         A->>API: Read wallet
@@ -140,11 +159,12 @@ Open [localhost:3111](http://localhost:3111). The setup script is safe to rerun 
 
 ### A two-minute demo
 
-1. Open **Kai Mercer** in two different browser profiles. Select the same seat in both. Reserve it in one and watch the other map update.
-2. Confirm the demo order. Under **My tickets**, choose **Save QR**.
-3. Open **Organizer → Check-in**, choose Kai Mercer and upload the PNG twice. The second scan is rejected. Check the attendance count in **Overview**.
-4. In **Venue builder**, move a section and publish it. Reopen the event to see the updated seating plan.
-5. Open **Pulse Festival** to enter the waiting room. Set `QUEUE_CAPACITY=1` and restart the app to see a second browser wait behind the first.
+1. Choose **Race lab → Sellout → Run live race**. Watch the result, then select **Replay**.
+2. Open **Kai Mercer** in two different browser profiles. Use **Find seats** and **Seat view**. Select the same seat in both. Reserve it in one and watch the other map update.
+3. Confirm the demo order. Under **My tickets**, choose **Save QR**.
+4. Open **Organizer → Check-in**, choose Kai Mercer and upload the PNG twice. The second scan is rejected. Check the attendance count in **Overview**.
+5. In **Venue builder**, move a section and publish it. Reopen the event to see the updated seating plan.
+6. Open **Pulse Festival** to enter the waiting room. Set `QUEUE_CAPACITY=1` and restart the app to see a second browser wait behind the first.
 
 ### Verification
 
@@ -153,9 +173,12 @@ npm run build
 npm run check
 npm run verify
 npm run race
+npm run load -- --smoke
 ```
 
-[GitHub Actions](.github/workflows/ci.yml) runs these checks on pushes and pull requests. The [API suite](scripts/verify.ts) starts a production server on port 3156, exercises two buyers and an organizer, and submits concurrent, signed webhook fixtures. Both database tests require local database creation privileges. The race needs room for 102 connections, so Compose sets the limit to 160.
+[GitHub Actions](.github/workflows/ci.yml) runs these checks on pushes and pull requests. The [API suite](scripts/verify.ts) starts a production server on port 3156, exercises two buyers and an organizer, and submits concurrent, signed webhook fixtures. The database tests require local database creation privileges. The race needs room for 103 connections, so Compose sets the limit to 160.
+
+For the full 1,000-client run, use `npm run load`. See the [load test guide](docs/load.md#reproduce) for socket limits and the baseline comparison.
 
 ### Connect the external services
 
