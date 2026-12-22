@@ -210,6 +210,8 @@ Put the listener signing secret in `STRIPE_WEBHOOK_SECRET`. Keep the listener ru
 
 ## Public demo
 
+Vercel builds each push to [`main`](https://github.com/Ostailor/encore/tree/main) and publishes successful builds to [encore-ostailor.vercel.app](https://encore-ostailor.vercel.app/). [GitHub Actions](https://github.com/Ostailor/encore/actions/workflows/ci.yml) runs the test suite independently.
+
 The [Vercel deployment](https://encore-ostailor.vercel.app/) uses Vercel Hobby and Supabase Free. Checkout is simulated. A signed browser session isolates each visitor’s tickets, check-ins and venue edits. The first reservation or edit creates a private copy of that show. For shared inventory across separate browser profiles, use the local setup.
 
 The hosted build uses PostgreSQL for waiting-room admission so it needs no separate Redis service. If the database is unavailable when the session starts, Encore offers a labeled browser-only demo. Race Lab caps live runs to protect the free quota. If capacity is unavailable it labels and plays a recorded PostgreSQL trace for the chosen scenario.
