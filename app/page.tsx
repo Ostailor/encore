@@ -1,7 +1,11 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
+  Activity,
+  Clock3,
+  CalendarRange,
+  ArrowUpRight,
   ArrowRight,
   CalendarDays,
   Check,
@@ -24,12 +28,14 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { shows, formatDate } from "@/lib/shows";
-import type { Show } from "@/lib/types";
+import type { Show, Listing } from "@/lib/types";
 import { api } from "@/lib/api";
+import ShowDetails, { Overlay } from "@/components/ShowDetails";
+const Lab = dynamic(() => import("@/components/RaceLab"));
 const Booking = dynamic(() => import("@/components/Booking"));
 const Organizer = dynamic(() => import("@/components/Organizer"));
 const Wallet = dynamic(() => import("@/components/Wallet"));
-const sections = ["Discover", "My tickets", "Saved", "Organizer"];
+const sections = ["Discover", "My tickets", "Saved", "Organizer", "Race lab"];
 const categories: [string, LucideIcon][] = [
   ["All events", Grid2x2],
   ["Concerts", Music2],
@@ -40,7 +46,7 @@ const categories: [string, LucideIcon][] = [
 ];
 const featured = [shows[0], shows[1], shows[3], shows[6]];
 const cities = ["New York, NY", "Manhattan", "Brooklyn"];
-const tabIds = ["discover", "tickets", "saved", "organizer"];
+const tabIds = ["discover", "tickets", "saved", "organizer", "lab"];
 const when = (s: Show) =>
   formatDate(s, { weekday: "short", month: "short", day: "numeric" });
 function Logo() {
@@ -75,13 +81,26 @@ export default function Home() {
   const [menu, setMenu] = useState(""),
     [mobileSearch, setMobileSearch] = useState(false),
     [paid, setPaid] = useState("");
-  const [prices, setPrices] = useState<Record<string, number>>({});
+  const [listings, setListings] = useState<Record<string, Listing>>({});
+  const [preview, setPreview] = useState<Show>();
+  const [agenda, setAgenda] = useState(false);
+  const touch = useRef(0);
+  const refresh = useCallback(() => {
+    void api<Record<string, Listing>>("listings")
+      .then(setListings)
+      .catch(() => {});
+  }, []);
   useEffect(() => {
-    if (tab === 0 || tab === 2)
-      void api<Record<string, number>>("prices")
-        .then(setPrices)
-        .catch(() => {});
-  }, [tab]);
+    if ((tab !== 0 && tab !== 2) || booking) return;
+    refresh();
+    const timer = setInterval(refresh, 12000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [tab, booking, refresh]);
+  const held = shows.filter((x) => listings[x.id]?.expiresAt);
   const input = useRef<HTMLInputElement>(null);
   const event = featured[slide];
   useEffect(() => {
@@ -96,12 +115,14 @@ export default function Home() {
           ? 1
           : Math.max(0, tabIds.indexOf(location.hash.slice(1))),
       );
+      setPreview(shows.find((s) => s.id === query.get("event")));
       setBooking(shows.find((s) => s.id === query.get("show")));
       setMenu("");
       window.scrollTo(0, 0);
     };
     route();
     const keys = (e: KeyboardEvent) => {
+      if (document.querySelector("dialog[open]")) return;
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
         setMobileSearch(true);
@@ -114,6 +135,7 @@ export default function Home() {
       }
     };
     const away = (e: PointerEvent) => {
+      if (document.querySelector("dialog[open]")) return;
       if (!(e.target as Element).closest(".pop-anchor")) setMenu("");
     };
     window.addEventListener("popstate", route);
@@ -132,19 +154,32 @@ export default function Home() {
     setMonth("Any month");
     setCity(cities[0]);
     setSearch("");
+    setAgenda(false);
     setAll(false);
   }
   function go(i: number) {
     reset();
     setMenu("");
     setTab(i);
+    setPreview(undefined);
+    if (i === 0) setSlide(0);
     setPaid("");
     setBooking(undefined);
     setMobileSearch(false);
     history.pushState(null, "", i ? "/#" + tabIds[i] : "/");
     window.scrollTo(0, 0);
   }
+  function details(show: Show) {
+    setMenu("");
+    setPreview(show);
+    history.pushState(null, "", "/?event=" + show.id + location.hash);
+  }
+  function closeDetails() {
+    setPreview(undefined);
+    history.replaceState(null, "", "/" + location.hash);
+  }
   function open(show: Show) {
+    setPreview(undefined);
     setBooking(show);
     history.pushState(null, "", "/?show=" + show.id + location.hash);
   }
@@ -173,8 +208,12 @@ export default function Home() {
     city !== cities[0] ||
     category !== "All events" ||
     !!search.trim();
-  const items = (tab === 2 || filtering || all ? shows : shows.slice(1))
-    .map((s) => ({ ...s, price: prices[s.id] ?? s.price }))
+  const items = (
+    tab === 2 || filtering || all || agenda
+      ? shows
+      : shows.filter((s) => s.id !== event.id)
+  )
+    .map((s) => ({ ...s, price: listings[s.id]?.price ?? s.price }))
     .filter(
       (s) =>
         (tab !== 2 || saved.includes(s.id)) &&
@@ -190,9 +229,33 @@ export default function Home() {
           .includes(search.trim().toLowerCase()),
     );
   if (sort === "Lowest price") items.sort((a, b) => a.price - b.price);
-  if (sort === "Soonest") items.sort((a, b) => a.date.localeCompare(b.date));
+  if (agenda || sort === "Soonest")
+    items.sort((a, b) => a.date.localeCompare(b.date));
   const toggle = (m: string) => setMenu(menu === m ? "" : m);
-  const hero = !tab && !all && !search;
+  const hero = !tab && !all && !search && !agenda && city === cities[0];
+  const activeFilters = [
+    ...(month !== "Any month"
+      ? [{ label: month, remove: () => setMonth("Any month") }]
+      : []),
+    ...(price < 150
+      ? [{ label: "Up to $" + price, remove: () => setPrice(150) }]
+      : []),
+    ...(sort !== "Trending"
+      ? [{ label: sort, remove: () => setSort("Trending") }]
+      : []),
+    ...(city !== cities[0]
+      ? [
+          {
+            label: city,
+            remove: () => {
+              setCity(cities[0]);
+              setAll(false);
+            },
+          },
+        ]
+      : []),
+  ];
+
   return (
     <>
       <header className={"header" + (mobileSearch ? " searching" : "")}>
@@ -208,9 +271,13 @@ export default function Home() {
             {sections.map((s, i) => (
               <button
                 key={s}
-                className={tab === i ? "current" : ""}
+                aria-current={tab === i ? "page" : undefined}
+                className={
+                  (tab === i ? "current " : "") + (i === 4 ? "lablink" : "")
+                }
                 onClick={() => go(i)}
               >
+                {i === 4 && <Activity size={16} />}
                 {s}
               </button>
             ))}
@@ -267,7 +334,7 @@ export default function Home() {
                     onClick={() => {
                       go(0);
                       setCity(c);
-                      setAll(c !== cities[0]);
+                      setAll(false);
                     }}
                   >
                     {c}
@@ -307,7 +374,18 @@ export default function Home() {
         </div>
       </header>
       {hero && (
-        <section className="hero" aria-label="Featured events">
+        <section
+          className="hero"
+          aria-label="Featured events"
+          onTouchStart={(e) => (touch.current = e.touches[0].clientX)}
+          onTouchEnd={(e) => {
+            const dx = e.changedTouches[0].clientX - touch.current;
+            if (Math.abs(dx) > 70)
+              setSlide(
+                (slide + (dx > 0 ? -1 : 1) + featured.length) % featured.length,
+              );
+          }}
+        >
           <img
             className={"backdrop " + (slide ? "alt" : "")}
             key={slide}
@@ -340,6 +418,13 @@ export default function Home() {
                   Get tickets <ArrowRight size={19} />
                 </button>
                 {favorite(event)}
+                <button
+                  className="info-button"
+                  aria-label="Event details"
+                  onClick={() => details(event)}
+                >
+                  Event details <ArrowUpRight size={16} />
+                </button>
               </div>
             </div>
             <div className="carousel">
@@ -349,6 +434,8 @@ export default function Home() {
                     aria-label={"Show " + s.title}
                     key={s.id}
                     onClick={() => setSlide(i)}
+                    aria-pressed={slide === i}
+                    style={{ backgroundImage: "url(" + s.image + ")" }}
                     className={slide === i ? "active" : ""}
                   />
                 ))}
@@ -371,12 +458,29 @@ export default function Home() {
           </div>
         </section>
       )}
-      {tab === 3 ? (
+      {tab === 4 ? (
+        <Lab />
+      ) : tab === 3 ? (
         <Organizer />
       ) : tab === 1 ? (
         <Wallet explore={() => go(0)} paid={paid} />
       ) : (
         <main className={"wrap catalog" + (hero ? "" : " standalone")}>
+          {held.map((show) => (
+            <button key={show.id} className="resume" onClick={() => open(show)}>
+              <Clock3 size={18} />
+              <strong>{show.title}</strong>
+              <span>
+                Seats held until{" "}
+                {new Date(listings[show.id].expiresAt!).toLocaleTimeString(
+                  "en-US",
+                  { hour: "numeric", minute: "2-digit", second: "2-digit" },
+                )}
+              </span>
+              <b>Resume checkout</b>
+              <ArrowRight size={17} />
+            </button>
+          ))}
           {tab === 0 && (
             <div className="tools">
               <div className="categories">
@@ -386,7 +490,7 @@ export default function Home() {
                     aria-pressed={category === name}
                     onClick={() => {
                       setCategory(name);
-                      setAll(false);
+                      if (name !== "All events") setAll(false);
                     }}
                   >
                     <Icon size={17} />
@@ -397,73 +501,97 @@ export default function Home() {
               <div className="pop-anchor filter">
                 <button
                   onClick={() => toggle("filter")}
+                  aria-label="Filters"
+                  aria-expanded={menu === "filter"}
                   className={filters ? "set" : ""}
                 >
                   <SlidersHorizontal size={17} />
                   <span>Filters</span>
                 </button>
                 {menu === "filter" && (
-                  <div className="popover">
-                    <div className="title-row">
-                      <strong>Filters</strong>
-                      <button
-                        aria-label="Close filters"
-                        onClick={() => setMenu("")}
-                      >
-                        <X size={18} />
-                      </button>
+                  <Overlay
+                    title="Filters"
+                    close={() => setMenu("")}
+                    className="filter-dialog"
+                  >
+                    <div className="popover">
+                      <div className="title-row">
+                        <strong>Filters</strong>
+                        <button
+                          aria-label="Close filters"
+                          onClick={() => setMenu("")}
+                        >
+                          <X size={18} />
+                        </button>
+                      </div>
+                      {!agenda && (
+                        <label>
+                          Sort by
+                          <select
+                            value={sort}
+                            onChange={(e) => setSort(e.target.value)}
+                          >
+                            {["Trending", "Soonest", "Lowest price"].map(
+                              (s) => (
+                                <option key={s}>{s}</option>
+                              ),
+                            )}
+                          </select>
+                        </label>
+                      )}
+                      <label>
+                        Event date
+                        <select
+                          value={month}
+                          onChange={(e) => setMonth(e.target.value)}
+                        >
+                          {[
+                            "Any month",
+                            "March",
+                            "April",
+                            "May",
+                            "June",
+                            "July",
+                          ].map((s) => (
+                            <option key={s}>{s}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        {price === 150
+                          ? "Any starting price"
+                          : "Starting price up to $" + price}
+                        <input
+                          type="range"
+                          min="40"
+                          max="150"
+                          step="5"
+                          value={price}
+                          onChange={(e) => setPrice(+e.target.value)}
+                        />
+                      </label>
+                      <div className="title-row">
+                        <button onClick={reset}>Reset</button>
+                        <button className="primary" onClick={() => setMenu("")}>
+                          Show {items.length}{" "}
+                          {items.length === 1 ? "event" : "events"}
+                        </button>
+                      </div>
                     </div>
-                    <label>
-                      Sort by
-                      <select
-                        value={sort}
-                        onChange={(e) => setSort(e.target.value)}
-                      >
-                        {["Trending", "Soonest", "Lowest price"].map((s) => (
-                          <option key={s}>{s}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Event date
-                      <select
-                        value={month}
-                        onChange={(e) => setMonth(e.target.value)}
-                      >
-                        {[
-                          "Any month",
-                          "March",
-                          "April",
-                          "May",
-                          "June",
-                          "July",
-                        ].map((s) => (
-                          <option key={s}>{s}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      {price === 150
-                        ? "Any starting price"
-                        : "Starting price up to $" + price}
-                      <input
-                        type="range"
-                        min="40"
-                        max="150"
-                        step="5"
-                        value={price}
-                        onChange={(e) => setPrice(+e.target.value)}
-                      />
-                    </label>
-                    <div className="title-row">
-                      <button onClick={reset}>Reset</button>
-                      <button className="primary" onClick={() => setMenu("")}>
-                        Show {items.length} events
-                      </button>
-                    </div>
-                  </div>
+                  </Overlay>
                 )}
               </div>
+            </div>
+          )}
+          {!tab && activeFilters.length > 0 && (
+            <div className="filtertags">
+              {activeFilters.map((f) => (
+                <button key={f.label} onClick={f.remove}>
+                  {f.label}
+                  <X size={14} />
+                </button>
+              ))}
+              <button onClick={reset}>Clear all</button>
             </div>
           )}
           <div className="title-row heading">
@@ -472,30 +600,51 @@ export default function Home() {
                 ? "Saved events"
                 : search
                   ? "Search results"
-                  : category !== "All events"
-                    ? category
-                    : city !== cities[0]
-                      ? "Events in " + city
-                      : all || filtering
-                        ? "All events"
-                        : "Trending now"}
+                  : agenda
+                    ? "Event calendar"
+                    : category !== "All events"
+                      ? category
+                      : city !== cities[0]
+                        ? "Events in " + city
+                        : all || filtering
+                          ? "All events"
+                          : "Trending now"}
             </h2>
-            {!tab && !filtering ? (
-              <button onClick={() => setAll(!all)}>
-                {all ? "Featured events" : "View all"} <ArrowRight size={17} />
-              </button>
-            ) : (
-              <span>
-                {items.length} {items.length === 1 ? "event" : "events"}
-              </span>
-            )}
+            <div className="heading-actions">
+              {!tab && (
+                <button
+                  onClick={() => {
+                    setAgenda(!agenda);
+                    if (!agenda) setSort("Trending");
+                  }}
+                >
+                  {agenda ? <Grid2x2 size={16} /> : <CalendarRange size={16} />}
+                  {agenda ? "Grid" : "Calendar"}
+                </button>
+              )}
+              {!tab && !filtering && !agenda ? (
+                <button
+                  onClick={() => {
+                    setAll(!all);
+                    window.scrollTo(0, 0);
+                  }}
+                >
+                  {all ? "Featured events" : "View all"}{" "}
+                  <ArrowRight size={17} />
+                </button>
+              ) : (
+                <span>
+                  {items.length} {items.length === 1 ? "event" : "events"}
+                </span>
+              )}
+            </div>
           </div>
-          <div className="cards">
+          <div className={agenda ? "agenda" : "cards"}>
             {items.map((s) => (
               <article className="show" key={s.id}>
                 <button
-                  onClick={() => open(s)}
-                  aria-label={"Get tickets for " + s.title}
+                  onClick={() => details(s)}
+                  aria-label={"Event details for " + s.title}
                 >
                   <div className="cover">
                     <img src={s.image} alt="" />
@@ -504,12 +653,30 @@ export default function Home() {
                       <b>{formatDate(s, { day: "2-digit" })}</b>
                     </time>
                   </div>
-                  <h3>{s.title}</h3>
-                  <p>
-                    {s.venue} · {s.city}
-                  </p>
+                  <div className="showtext">
+                    <h3>{s.title}</h3>
+                    {agenda && (
+                      <div className="agendadate">
+                        {when(s)} ·{" "}
+                        {formatDate(s, { hour: "numeric", minute: "2-digit" })}
+                      </div>
+                    )}
+                    <p>
+                      {s.venue} · {s.city}
+                    </p>
+                  </div>
                   <div className="price">
-                    From <strong>${s.price}</strong>
+                    {listings[s.id]?.expiresAt ? (
+                      "On hold"
+                    ) : listings[s.id]?.available === 0 ? (
+                      "Sold out"
+                    ) : (
+                      <>
+                        From <strong>${s.price}</strong>
+                      </>
+                    )}
+                    {s.demand && <small>High demand</small>}
+                    <ArrowUpRight size={16} />
                   </div>
                 </button>
                 {favorite(s)}
@@ -535,6 +702,16 @@ export default function Home() {
           )}
         </main>
       )}
+      {preview && (
+        <ShowDetails
+          show={preview}
+          listing={listings[preview.id]}
+          refresh={refresh}
+          favorite={favorite(preview)}
+          open={() => open(preview)}
+          close={closeDetails}
+        />
+      )}
       {booking && (
         <Booking
           key={booking.id}
@@ -542,6 +719,7 @@ export default function Home() {
           onClose={() => {
             setBooking(undefined);
             history.replaceState(null, "", "/" + location.hash);
+            refresh();
           }}
           onWallet={() => go(1)}
         />

@@ -1,8 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from "react";
+import {
+  Armchair,
+  ArrowLeft,
+  ArrowRight,
   BarChart3,
+  Search,
+  Undo2,
+  Redo2,
+  Minus,
+  Expand,
   Camera,
   Check,
   ChevronDown,
@@ -28,7 +43,8 @@ import type { Block, Show, Stats, Ticket } from "@/lib/types";
 import s from "./Organizer.module.css";
 
 const money = (n: number) => "$" + n.toLocaleString("en-US");
-const percent = (n: number, total: number) => (total ? Math.round((n / total) * 100) : 0);
+const percent = (n: number, total: number) =>
+  total ? Math.round((n / total) * 100) : 0;
 const date = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
@@ -41,7 +57,8 @@ const tabs = [
 ] as const;
 type Tab = (typeof tabs)[number]["name"];
 type EventRow = Stats & { show: Show };
-const message = (err: unknown) => (err instanceof Error ? err.message : "Please try again.");
+const message = (err: unknown) =>
+  err instanceof Error ? err.message : "Please try again.";
 
 export default function Organizer() {
   const [stats, setStats] = useState<Stats[]>([]);
@@ -51,7 +68,8 @@ export default function Organizer() {
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<Tab>("Overview");
   const [eventId, setEventId] = useState("");
-  const dirty = useRef(false);
+  const [detail, setDetail] = useState(false);
+
   const latest = useRef(0);
   const refresh = useCallback(async () => {
     const request = ++latest.current;
@@ -98,16 +116,23 @@ export default function Organizer() {
   }, [hasEvents]);
 
   async function signOut() {
-    if (dirty.current && !window.confirm("Discard your unpublished layout changes?")) return;
+    if (
+      shows.some((show) => loadDraft(show.id)) &&
+      !window.confirm("Sign out and discard your unpublished layouts?")
+    )
+      return;
+
     setBusy(true);
     try {
       await api("logout");
+      for (const show of shows) clearDraft(show.id);
       latest.current++;
-      dirty.current = false;
+
       setStats([]);
       setError("");
       setLocked(true);
       setTab("Overview");
+      setDetail(false);
       setEventId("");
     } catch (err) {
       setError(message(err));
@@ -120,12 +145,13 @@ export default function Organizer() {
     const row = stats.find((item) => item.eventId === show.id);
     return row ? [{ ...row, show }] : [];
   });
-  const current = events.find((event) => event.eventId === eventId) ?? events[0];
+  const current =
+    events.find((event) => event.eventId === eventId) ?? events[0];
 
   function navigate(next: Tab, id = eventId) {
-    if (tab === next && eventId === id) return;
-    if (dirty.current && !window.confirm("Discard your unpublished layout changes?")) return;
-    dirty.current = false;
+    if (tab === next && eventId === id && !detail) return;
+    setDetail(false);
+
     setTab(next);
     setEventId(id);
     window.scrollTo({ top: 0 });
@@ -155,7 +181,12 @@ export default function Organizer() {
           <h1>Organizer access</h1>
           <label>
             Password
-            <input required name="password" type="password" autoComplete="current-password" />
+            <input
+              required
+              name="password"
+              type="password"
+              autoComplete="current-password"
+            />
           </label>
           {error && (
             <p className={s.error} role="alert">
@@ -183,7 +214,11 @@ export default function Organizer() {
         </div>
         <nav aria-label="Organizer" className={s.tabs}>
           {tabs.map(({ name, icon: Icon }) => (
-            <button key={name} aria-pressed={tab === name} onClick={() => navigate(name)}>
+            <button
+              key={name}
+              aria-pressed={tab === name}
+              onClick={() => navigate(name)}
+            >
               <Icon size={17} />
               {name}
             </button>
@@ -201,10 +236,28 @@ export default function Organizer() {
       {!current && !error && <p role="status">Loading events…</p>}
       {current &&
         (tab === "Overview" ? (
-          <Overview events={events} navigate={navigate} />
+          detail ? (
+            <Breakdown
+              key={current.eventId}
+              event={current}
+              navigate={navigate}
+              back={() => setDetail(false)}
+            />
+          ) : (
+            <Overview
+              events={events}
+              navigate={navigate}
+              inspect={(id) => {
+                setEventId(id);
+                setDetail(true);
+                window.scrollTo({ top: 0 });
+              }}
+            />
+          )
         ) : (
           <>
             <div className={s.toolbar}>
+              <img src={current.show.image} alt="" />
               <label className={s.select}>
                 <select
                   aria-label="Choose event"
@@ -222,18 +275,29 @@ export default function Organizer() {
               <span>
                 {current.show.venue} · {current.show.city}
               </span>
+              <button
+                className={s.back}
+                onClick={() => {
+                  setTab("Overview");
+                  setDetail(true);
+                }}
+              >
+                <BarChart3 size={16} />
+                Event stats
+              </button>
             </div>
             {tab === "Venue builder" ? (
               <Builder
                 key={current.eventId}
                 event={current}
                 refresh={refresh}
-                markDirty={(value) => {
-                  dirty.current = value;
-                }}
               />
             ) : (
-              <Scanner key={current.eventId} event={current} refresh={refresh} />
+              <Scanner
+                key={current.eventId}
+                event={current}
+                refresh={refresh}
+              />
             )}
           </>
         ))}
@@ -241,111 +305,228 @@ export default function Organizer() {
   );
 }
 
-function Overview({ events, navigate }: { events: EventRow[]; navigate: (tab: Tab, id: string) => void }) {
-  const [metric, setMetric] = useState<"revenue" | "sold">("revenue");
-  const sum = (key: Exclude<keyof Stats, "blocks" | "eventId">) => events.reduce((n, e) => n + e[key], 0);
-  const sold = sum("sold"),
-    held = sum("held"),
-    capacity = sum("capacity"),
-    inside = sum("checkedIn");
-  const top = [...events].sort((a, b) => b[metric] - a[metric]).slice(0, 5);
-  const summary = [
-    {
-      icon: CircleDollarSign,
-      label: "Gross revenue",
-      value: money(sum("revenue")),
-      detail: `Across ${events.length} events`,
-    },
-    {
-      icon: TicketIcon,
-      label: "Tickets sold",
-      value: sold.toLocaleString(),
-      detail: `${percent(sold, capacity)}% of capacity`,
-    },
-    {
-      icon: Users,
-      label: "Checked in",
-      value: inside.toLocaleString(),
-      detail: `${percent(inside, sold)}% of ticket holders`,
-    },
-  ];
-  const breakdown = [
-    { name: "Sold", count: sold, color: "#ff603b" },
-    { name: "On hold", count: held, color: "#ffd9aa" },
-    { name: "Available", count: capacity - sold - held, color: "#47474f" },
-  ];
-  const arc = (n: number) => (capacity ? (n / capacity) * 360 : 0) + "deg";
+type Metric = "revenue" | "sold" | "checkedIn" | "available";
+type Section = {
+  section: string;
+  sold: number;
+  checkedIn: number;
+  held: number;
+  revenue: number;
+};
+type Navigate = (tab: Tab, id: string) => void;
+const metrics = {
+  revenue: { label: "Gross revenue", icon: CircleDollarSign, color: "#ff693c" },
+  sold: { label: "Tickets sold", icon: TicketIcon, color: "#b19aff" },
+  checkedIn: { label: "Checked in", icon: Users, color: "#5cd7b5" },
+  available: { label: "Available seats", icon: Armchair, color: "#8dc6ff" },
+};
+const metricKeys = Object.keys(metrics) as Metric[];
+const fmt = (metric: Metric, value: number) =>
+  metric === "revenue" ? money(value) : value.toLocaleString("en-US");
+const available = (event: Pick<Stats, "capacity" | "sold" | "held">) =>
+  event.capacity - event.sold - event.held;
+const metricValue = (event: EventRow, metric: Metric) =>
+  metric === "available" ? available(event) : event[metric];
+
+function useSections(event: EventRow) {
+  const [rows, setRows] = useState<Section[]>([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    api<Section[]>("sectionStats", { eventId: event.eventId })
+      .then((next) => {
+        if (active) {
+          setRows(next);
+          setError("");
+        }
+      })
+      .catch((err) => {
+        if (active) setError(message(err));
+      });
+    return () => {
+      active = false;
+    };
+  }, [event]);
+  return { rows, error };
+}
+
+function Overview({
+  events,
+  navigate,
+  inspect,
+}: {
+  events: EventRow[];
+  navigate: Navigate;
+  inspect: (id: string) => void;
+}) {
+  const [metric, setMetric] = useState<Metric>("revenue");
+  const [filter, setFilter] = useState("");
+  const [highlight, setHighlight] = useState("");
+  const ranked = [...events].sort(
+    (a, b) => metricValue(b, metric) - metricValue(a, metric),
+  );
+  const leader = ranked.find((e) => e.eventId === highlight) ?? ranked[0];
+  const sum = (key: Metric) =>
+    events.reduce((s, e) => s + metricValue(e, key), 0);
+  const held = events.reduce((s, e) => s + e.held, 0);
+  const capacity = events.reduce((s, e) => s + e.capacity, 0);
+  const details = {
+    revenue:
+      money(Math.round(sum("revenue") / (sum("sold") || 1))) + " per ticket",
+    sold: percent(sum("sold"), capacity) + "% of capacity",
+    checkedIn: percent(sum("checkedIn"), sum("sold")) + "% of ticket holders",
+    available: held + " on hold",
+  };
+  const visible = ranked.filter(({ show }) =>
+    [show.title, show.venue, show.city].some((t) =>
+      t.toLowerCase().includes(filter.trim().toLowerCase()),
+    ),
+  );
+  const color = metrics[metric].color;
+  function select(key: Metric) {
+    setHighlight("");
+    setMetric(key);
+  }
   return (
     <>
-      <div className={s.kpi}>
-        {summary.map(({ icon: Icon, label, value, detail }) => (
-          <section key={label}>
-            <div>
-              <Icon size={18} />
-              {label}
-            </div>
-            <strong>{value}</strong>
-            <p>{detail}</p>
-          </section>
-        ))}
+      <div className={s.kpi} aria-label="Compare events by metric">
+        {metricKeys.map((key) => {
+          const { label, icon: Icon, color } = metrics[key];
+          const peak = Math.max(1, ...events.map((e) => metricValue(e, key)));
+          return (
+            <button
+              key={key}
+              onClick={() => select(key)}
+              aria-pressed={key === metric}
+              style={{ "--tint": color } as CSSProperties}
+            >
+              <span>
+                <Icon size={18} />
+                {label}
+              </span>
+              <strong>{fmt(key, sum(key))}</strong>
+              <small>{details[key]}</small>
+              <div className={s.spark} aria-hidden>
+                {events.map((event) => (
+                  <i
+                    key={event.eventId}
+                    style={{
+                      height: (100 * metricValue(event, key)) / peak + "%",
+                    }}
+                  />
+                ))}
+              </div>
+            </button>
+          );
+        })}
       </div>
       <div className={s.charts}>
         <section className={s.panel}>
           <div className={s.row}>
-            <h2>Top events</h2>
-            <label className={s.select}>
-              <select
-                aria-label="Rank events by"
-                value={metric}
-                onChange={(e) => setMetric(e.target.value === "sold" ? "sold" : "revenue")}
-              >
-                <option value="revenue">Revenue</option>
-                <option value="sold">Tickets sold</option>
-              </select>
-              <ChevronDown size={14} />
-            </label>
+            <h2>{metrics[metric].label} by event</h2>
+            <span className={s.live}>15s updates</span>
           </div>
-          <ol className={s.chart}>
-            {top.map(({ show, ...e }) => (
-              <li key={show.id}>
-                <span title={show.title}>{show.title}</span>
-                <div>
-                  <div style={{ width: (e[metric] / (top[0][metric] || 1)) * 100 + "%" }} />
-                </div>
-                <b>{metric === "revenue" ? money(e.revenue) : e.sold}</b>
-              </li>
-            ))}
-          </ol>
+          <div className={s.chart}>
+            {ranked.map((event, i) => {
+              const value = metricValue(event, metric);
+              return (
+                <button
+                  key={event.eventId}
+                  aria-pressed={leader.eventId === event.eventId}
+                  title={event.show.title + " · " + fmt(metric, value)}
+                  onClick={() => setHighlight(event.eventId)}
+                >
+                  <span className={s.rank}>
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <span className={s.chartName}>{event.show.title}</span>
+                  <span className={s.track}>
+                    <i
+                      style={{
+                        backgroundColor: color,
+                        width:
+                          (100 * value) /
+                            (metricValue(ranked[0], metric) || 1) +
+                          "%",
+                      }}
+                    />
+                  </span>
+                  <b>{fmt(metric, value)}</b>
+                </button>
+              );
+            })}
+          </div>
         </section>
-        <section className={s.panel}>
-          <h2>Seat availability</h2>
-          <div className={s.capacity}>
-            <div
-              className={s.donut}
-              style={{
-                background: `conic-gradient(#ff603b ${arc(sold)}, #ffd9aa 0 ${arc(sold + held)}, #47474f 0)`,
-              }}
-            >
-              <div>
-                <b>{capacity.toLocaleString()}</b>Seats
-              </div>
+        <section
+          className={s.spotlight}
+          key={leader.eventId}
+          aria-live="polite"
+        >
+          <div
+            className={s.poster}
+            style={{
+              backgroundImage:
+                'linear-gradient(0deg,#18181b,transparent 94%),url("' +
+                leader.show.image +
+                '")',
+            }}
+          >
+            <h2>{leader.show.title}</h2>
+            <span>
+              {date.format(new Date(leader.show.date))} · {leader.show.venue}
+            </span>
+          </div>
+          <div className={s.spotDetails}>
+            <div className={s.row}>
+              <strong>{fmt(metric, metricValue(leader, metric))}</strong>
+              <small>{metrics[metric].label}</small>
+            </div>
+            <div className={s.stacked}>
+              <i
+                style={{ width: (leader.sold / leader.capacity) * 100 + "%" }}
+              />
+              <i
+                style={{ width: (leader.held / leader.capacity) * 100 + "%" }}
+              />
             </div>
             <div className={s.legend}>
-              {breakdown.map(({ name, count, color }) => (
-                <div key={name}>
-                  <i style={{ background: color }} />
-                  {name}
-                  <b>{count.toLocaleString()}</b>
-                </div>
-              ))}
+              <span>
+                <i />
+                {leader.sold} sold
+              </span>
+              <span>
+                <i />
+                {leader.held} held
+              </span>
+              <span>
+                <i />
+                {available(leader)} available
+              </span>
             </div>
+            <button
+              className={s.primary}
+              onClick={() => inspect(leader.eventId)}
+            >
+              Explore event <ArrowRight size={16} />
+            </button>
           </div>
         </section>
       </div>
       <section className={s.panel}>
         <div className={s.row}>
-          <h2>All events</h2>
-          <span className={s.live}>Updates every 15s</span>
+          <h2>
+            Events <small>{visible.length}</small>
+          </h2>
+          <label className={s.search}>
+            <Search size={16} />
+            <input
+              type="search"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder="Event or venue"
+              aria-label="Filter events"
+            />
+          </label>
         </div>
         <div className={s.table}>
           <table>
@@ -360,16 +541,23 @@ function Overview({ events, navigate }: { events: EventRow[]; navigate: (tab: Ta
               </tr>
             </thead>
             <tbody>
-              {events.map(({ show, sold, revenue, capacity, checkedIn }) => (
+              {visible.map(({ show, sold, revenue, capacity, checkedIn }) => (
                 <tr key={show.id}>
                   <td>
-                    <div className={s.event}>
-                      <div style={{ backgroundImage: `url("${show.image}")` }} />
+                    <button
+                      className={s.event}
+                      onClick={() => inspect(show.id)}
+                    >
+                      <div
+                        style={{ backgroundImage: 'url("' + show.image + '")' }}
+                      />
                       <div>
-                        <b>{show.title}</b>
+                        <b>
+                          {show.title} <ChevronRight size={13} />
+                        </b>
                         <p>{show.venue}</p>
                       </div>
-                    </div>
+                    </button>
                   </td>
                   <td>{date.format(new Date(show.date))}</td>
                   <td data-heading="Sold">
@@ -383,18 +571,311 @@ function Overview({ events, navigate }: { events: EventRow[]; navigate: (tab: Ta
                     {checkedIn} <span>({percent(checkedIn, sold)}%)</span>
                   </td>
                   <td>
-                    <button className={s.secondary} onClick={() => navigate("Venue builder", show.id)}>
-                      Layout <ChevronRight size={14} />
+                    <button
+                      className={s.secondary}
+                      aria-label={"Edit layout for " + show.title}
+                      onClick={() => navigate("Venue builder", show.id)}
+                    >
+                      Layout <LayoutGrid size={14} />
                     </button>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {!visible.length && (
+            <p>
+              No events found.{" "}
+              <button onClick={() => setFilter("")}>Clear search</button>
+            </p>
+          )}
         </div>
       </section>
     </>
   );
+}
+
+function Breakdown({
+  event,
+  navigate,
+  back,
+}: {
+  event: EventRow;
+  navigate: Navigate;
+  back: () => void;
+}) {
+  const { rows, error } = useSections(event);
+  const [selected, setSelected] = useState("");
+  const [metric, setMetric] = useState<Metric>("sold");
+  const sections = event.blocks.map((block) => {
+    const row = rows.find((r) => r.section === block.name);
+    const capacity = block.rows * block.cols;
+    return {
+      ...block,
+      capacity,
+      held: row?.held ?? 0,
+      revenue: row?.revenue ?? 0,
+      sold: row?.sold ?? 0,
+      checkedIn: row?.checkedIn ?? 0,
+    };
+  });
+  const selectedSection =
+    sections.find((b) => b.id === selected) ?? sections[0];
+  const amount = (b: typeof selectedSection) =>
+    metric === "available" ? available(b) : b[metric];
+  const peak = Math.max(1, ...sections.map(amount));
+  const activeColor = metrics[metric].color;
+  return (
+    <>
+      <button className={s.back} onClick={back}>
+        <ArrowLeft size={16} />
+        All events
+      </button>
+      <div
+        className={s.banner}
+        style={{
+          backgroundImage:
+            'linear-gradient(90deg,#131215 8%,#131215aa 55%,#13121555),url("' +
+            event.show.image +
+            '")',
+        }}
+      >
+        <div>
+          <h2>{event.show.title}</h2>
+          <span>
+            {date.format(new Date(event.show.date))} · {event.show.venue} ·{" "}
+            {event.show.city}
+          </span>
+        </div>
+        <div className={s.actions}>
+          <button
+            className={s.secondary}
+            onClick={() => navigate("Venue builder", event.eventId)}
+          >
+            <LayoutGrid size={16} />
+            Edit layout
+          </button>
+          <button
+            className={s.primary}
+            onClick={() => navigate("Check-in", event.eventId)}
+          >
+            <ScanLine size={16} />
+            Check-in
+          </button>
+        </div>
+      </div>
+      <div className={s.tools}>
+        <section className={s.panel}>
+          <div className={s.row}>
+            <h2>Section performance</h2>
+            <label className={s.select}>
+              <select
+                aria-label="Map metric"
+                value={metric}
+                onChange={(e) => setMetric(e.target.value as Metric)}
+              >
+                {metricKeys.map((m) => (
+                  <option key={m} value={m}>
+                    {metrics[m].label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={16} />
+            </label>
+          </div>
+          {error ? (
+            <p className={s.error} role="alert">
+              {error}
+            </p>
+          ) : !rows.length ? (
+            <p role="status">Loading sections…</p>
+          ) : (
+            <svg
+              className={s.heatmap}
+              viewBox="0 0 760 490"
+              aria-label={metrics[metric].label + " by section"}
+            >
+              <Stage />
+              {sections.map((b) => {
+                const w = width(b) + 21,
+                  h = height(b) + 43;
+                const number = fmt(metric, amount(b));
+                return (
+                  <g
+                    key={b.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={selectedSection.id === b.id}
+                    aria-label={b.name + " " + number}
+                    onClick={() => setSelected(b.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelected(b.id);
+                      }
+                    }}
+                    transform={
+                      "translate(" + (b.x - 10) + " " + (b.y - 32) + ")"
+                    }
+                  >
+                    <rect
+                      width={w}
+                      height={h}
+                      rx={8}
+                      fill={activeColor}
+                      fillOpacity={0.12 + (0.58 * amount(b)) / peak}
+                      stroke={
+                        selectedSection.id === b.id ? "#fff" : "transparent"
+                      }
+                      strokeWidth="2"
+                    />
+                    {w > 68 && h > 50 && (
+                      <text
+                        textAnchor="middle"
+                        fill="white"
+                        x={w / 2}
+                        y={h / 2 - 7}
+                        fontSize="14"
+                      >
+                        {shortName(b.name, w)}
+                      </text>
+                    )}
+                    {w > number.length * 11 && (
+                      <text
+                        textAnchor="middle"
+                        fill="white"
+                        x={w / 2}
+                        y={h / 2 + (h > 50 ? 18 : 6)}
+                        fontSize="19"
+                        fontWeight={800}
+                      >
+                        {number}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+            </svg>
+          )}
+          <div className={s.key}>
+            <span>0</span>
+            <i
+              style={{
+                background:
+                  "linear-gradient(90deg," +
+                  activeColor +
+                  "22," +
+                  activeColor +
+                  "bf)",
+              }}
+            />
+            {fmt(metric, peak)}
+            <p>
+              Event total <b>{fmt(metric, metricValue(event, metric))}</b>
+            </p>
+          </div>
+        </section>
+        <section className={s.panel}>
+          <h2>Section details</h2>
+          <label className={s.select}>
+            <select
+              aria-label="Inspect section"
+              value={selectedSection.id}
+              onChange={(e) => setSelected(e.target.value)}
+            >
+              {sections.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={16} />
+          </label>
+          {!!rows.length && (
+            <div aria-live="polite" className={s.sectionDetails}>
+              <strong>{money(selectedSection.revenue)}</strong>
+              <p>
+                Gross revenue · {money(selectedSection.price)} current price
+              </p>
+              <hr />
+              <div className={s.row}>
+                Sold{" "}
+                <b>
+                  {selectedSection.sold} / {selectedSection.capacity}
+                </b>
+              </div>
+              <div className={s.progress}>
+                <div
+                  style={{
+                    width:
+                      percent(selectedSection.sold, selectedSection.capacity) +
+                      "%",
+                  }}
+                />
+              </div>
+              <div className={s.row}>
+                Checked in{" "}
+                <b>
+                  {selectedSection.checkedIn} / {selectedSection.sold}
+                </b>
+              </div>
+              <div className={s.progress}>
+                <div
+                  style={{
+                    background: "#65dfb8",
+                    width:
+                      percent(selectedSection.checkedIn, selectedSection.sold) +
+                      "%",
+                  }}
+                />
+              </div>
+              <hr />
+              <div className={s.row}>
+                On hold <b>{selectedSection.held}</b>
+              </div>
+              <div className={s.row}>
+                Available <b>{available(selectedSection)}</b>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}
+
+function Stage() {
+  return (
+    <g aria-hidden>
+      <path
+        d="M180 50Q380 -12 580 50L564 62Q380 21 196 62Z"
+        fill="#ff653d"
+        opacity=".14"
+      />
+      <path
+        d="M180 50Q380 -12 580 50"
+        fill="none"
+        stroke="#ff8966"
+        strokeWidth="3"
+      />
+      <text
+        x="380"
+        y="49"
+        textAnchor="middle"
+        fill="#ffd2c1"
+        fontSize="14"
+        fontWeight="700"
+        letterSpacing="5"
+      >
+        STAGE
+      </text>
+    </g>
+  );
+}
+function shortName(name: string, w: number) {
+  return name.length * 8 > w - 6
+    ? name.slice(0, Math.max(1, Math.floor((w - 14) / 8))) + "…"
+    : name;
 }
 
 type ToolProps = { event: EventRow; refresh: () => Promise<void> };
@@ -404,8 +885,10 @@ function readQR(
   canvas: HTMLCanvasElement,
   decode: typeof import("jsqr").default,
 ) {
-  const width = source instanceof HTMLVideoElement ? source.videoWidth : source.width;
-  const height = source instanceof HTMLVideoElement ? source.videoHeight : source.height;
+  const width =
+    source instanceof HTMLVideoElement ? source.videoWidth : source.width;
+  const height =
+    source instanceof HTMLVideoElement ? source.videoHeight : source.height;
   if (!width || !height) return;
   const scale = Math.min(1, 1400 / Math.max(width, height));
   canvas.width = Math.round(width * scale);
@@ -425,22 +908,60 @@ function Scanner({ event, refresh }: ToolProps) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [manual, setManual] = useState("");
+  const [recent, setRecent] = useState<
+    { seat: Ticket["seat"]; time: string }[]
+  >([]);
+  const mounted = useRef(false);
+  const checking = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!running) return;
+    const pause = () => {
+      if (document.hidden) setRunning(false);
+    };
+    document.addEventListener("visibilitychange", pause);
+    return () => document.removeEventListener("visibilitychange", pause);
+  }, [running]);
   const { eventId, sold, checkedIn, show } = event;
 
   const checkIn = useCallback(
     async (ticketId: string) => {
+      if (!mounted.current || checking.current || !ticketId.trim()) return;
+      checking.current = true;
       setTicket(null);
       setError("");
       setBusy(true);
       try {
-        const result = await api<Ticket>("checkIn", { ticketId: ticketId.trim(), eventId });
+        const result = await api<Ticket>("checkIn", {
+          ticketId: ticketId.trim(),
+          eventId,
+        });
         setTicket(result);
+        setRecent((prev) =>
+          [
+            {
+              seat: result.seat,
+              time: new Date().toLocaleTimeString("en-US", {
+                hour: "numeric",
+                minute: "2-digit",
+                second: "2-digit",
+              }),
+            },
+            ...prev,
+          ].slice(0, 4),
+        );
         setManual("");
         void refresh();
       } catch (err) {
         setError(message(err));
       } finally {
         setBusy(false);
+        checking.current = false;
       }
     },
     [eventId, refresh],
@@ -460,16 +981,23 @@ function Scanner({ event, refresh }: ToolProps) {
     const fail = () => {
       if (cancelled) return;
       setRunning(false);
-      setError("Camera unavailable. Allow camera access over HTTPS or localhost, or upload an image.");
+      setError(
+        "Camera unavailable. Allow camera access over HTTPS or localhost, or upload an image.",
+      );
     };
     async function start() {
       const { default: decode } = await import("jsqr");
       if (cancelled) return;
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" },
+      });
       if (cancelled) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
+      stream
+        .getVideoTracks()[0]
+        ?.addEventListener("ended", fail, { once: true });
       preview.srcObject = stream;
       await preview.play();
       if (cancelled) return;
@@ -517,7 +1045,14 @@ function Scanner({ event, refresh }: ToolProps) {
   return (
     <div className={s.tools}>
       <section className={s.panel}>
-        <div className={s.camera}>
+        <div className={s.row}>
+          <h2>{show.title}</h2>
+          <small>{date.format(new Date(show.date))}</small>
+        </div>
+        <div
+          className={s.camera}
+          data-state={ticket ? "accepted" : error ? "error" : "ready"}
+        >
           {running ? (
             <>
               <video ref={video} autoPlay muted playsInline />
@@ -529,11 +1064,35 @@ function Scanner({ event, refresh }: ToolProps) {
               <h2>Checked in</h2>
               <p>{show.title}</p>
               <b>
-                {ticket.seat.section} · Row {ticket.seat.row} · Seat {ticket.seat.number}
+                {ticket.seat.section} · Row {ticket.seat.row} · Seat{" "}
+                {ticket.seat.number}
               </b>
             </div>
+          ) : error ? (
+            <div className={s.rejected} role="alert">
+              <CircleAlert size={52} />
+              <h2>
+                {error.startsWith("Camera")
+                  ? "Camera unavailable"
+                  : "Check-in failed"}
+              </h2>
+              <p>
+                {error.startsWith("Camera")
+                  ? "Allow camera access on HTTPS or localhost, or upload a QR image."
+                  : error}
+              </p>
+              <button
+                className={s.secondary}
+                onClick={() => {
+                  setError("");
+                  setManual("");
+                }}
+              >
+                Try again
+              </button>
+            </div>
           ) : (
-            <div>
+            <div role="status">
               <ScanLine size={54} />
               <h2>{busy ? "Verifying ticket…" : "Scan a ticket"}</h2>
               <p>Scanning a valid code checks the guest in.</p>
@@ -551,9 +1110,13 @@ function Scanner({ event, refresh }: ToolProps) {
             }}
           >
             <Camera size={17} />
-            {running ? "Stop camera" : ticket ? "Scan next" : "Start camera"}
+            {running ? "Stop camera" : "Start camera"}
           </button>
-          <button className={s.secondary} disabled={running || busy} onClick={() => upload.current?.click()}>
+          <button
+            className={s.secondary}
+            disabled={running || busy}
+            onClick={() => upload.current?.click()}
+          >
             <Upload size={17} />
             Upload QR
           </button>
@@ -569,24 +1132,43 @@ function Scanner({ event, refresh }: ToolProps) {
             }}
           />
         </div>
-        {error && (
-          <p className={s.error} role="alert">
-            {error}
-          </p>
+        {recent.length > 0 && (
+          <div className={s.recent}>
+            <h3>Recent check-ins on this device</h3>
+            {recent.map(({ seat, time }) => (
+              <div className={s.row} key={seat.id}>
+                <span>
+                  <Check size={16} /> {seat.section} · {seat.row}
+                  {seat.number}
+                </span>
+                <small>{time}</small>
+              </div>
+            ))}
+          </div>
         )}
       </section>
       <section className={s.panel}>
-        <h2>Attendance</h2>
+        <div className={s.row}>
+          <h2>Attendance</h2>
+          <strong>{percent(checkedIn, sold)}%</strong>
+        </div>
         <div className={s.attendance}>
           <strong>{checkedIn}</strong> of {sold} checked in
         </div>
         <div className={s.progress}>
-          <div style={{ width: percent(checkedIn, sold) + "%" }} />
+          <div
+            style={{
+              background: "#6ad7b1",
+              width: percent(checkedIn, sold) + "%",
+            }}
+          />
         </div>
+        <p>{sold - checkedIn} ticket holders remaining</p>
         <hr />
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (running || busy) return;
             void checkIn(manual);
           }}
         >
@@ -594,6 +1176,7 @@ function Scanner({ event, refresh }: ToolProps) {
           <label>
             Ticket ID
             <input
+              disabled={running || busy}
               autoComplete="off"
               value={manual}
               onChange={(e) => setManual(e.target.value)}
@@ -601,7 +1184,10 @@ function Scanner({ event, refresh }: ToolProps) {
               required
             />
           </label>
-          <button className={s.secondary} disabled={running || busy || !manual.trim()}>
+          <button
+            className={s.secondary}
+            disabled={running || busy || !manual.trim()}
+          >
             <Check size={17} />
             Check in
           </button>
@@ -614,9 +1200,14 @@ function Scanner({ event, refresh }: ToolProps) {
 const pitch = 23;
 const width = (b: Block) => pitch * (b.cols - 1);
 const height = (b: Block) => pitch * (b.rows - 1);
-const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(n)));
+const clamp = (n: number, min: number, max: number) =>
+  Math.max(min, Math.min(max, Math.round(n)));
 function position(b: Block, x: number, y: number) {
-  return { ...b, x: clamp(x, 25, 735 - width(b)), y: clamp(y, 94, 465 - height(b)) };
+  return {
+    ...b,
+    x: clamp(x, 25, 735 - width(b)),
+    y: clamp(y, 94, 465 - height(b)),
+  };
 }
 function overlaps(a: Block, b: Block) {
   return (
@@ -628,7 +1219,7 @@ function overlaps(a: Block, b: Block) {
   );
 }
 
-function addBlock(blocks: Block[], price: number): Block {
+function addBlock(blocks: Block[], price: number): Block | null {
   let count = blocks.length + 1;
   while (blocks.some((b) => b.name === "Section " + count)) count++;
   const newBlock = {
@@ -640,74 +1231,212 @@ function addBlock(blocks: Block[], price: number): Block {
     x: 345,
     y: 245,
   };
-  for (const size of [newBlock, { ...newBlock, rows: 1, cols: 1 }]) {
-    for (let y = 94; y <= 465 - height(size); y += 5) {
-      for (let x = 25; x <= 735 - width(size); x += 5) {
-        const candidate = { ...size, x, y };
+  // A free rectangle can always move up and left until it touches the
+  // boundary or another block. Check those edges exactly, even in tight aisles.
+  const xs = [
+    ...new Set([25, ...blocks.map((b) => b.x + width(b) + pitch)]),
+  ].sort((a, b) => a - b);
+  const ys = [
+    ...new Set([94, ...blocks.map((b) => b.y + height(b) + pitch * 2)]),
+  ].sort((a, b) => a - b);
+  for (const [rows, cols] of [
+    [2, 3],
+    [2, 2],
+    [1, 3],
+    [1, 2],
+    [2, 1],
+    [1, 1],
+  ]) {
+    for (const y of ys) {
+      for (const x of xs) {
+        const candidate = { ...newBlock, rows, cols, x, y };
+        if (x + width(candidate) > 735 || y + height(candidate) > 465) continue;
         if (!blocks.some((b) => overlaps(candidate, b))) return candidate;
       }
     }
   }
-  return newBlock;
+  return null;
 }
 
-function Builder({ event, refresh, markDirty }: ToolProps & { markDirty: (dirty: boolean) => void }) {
-  const [draft, setDraft] = useState<Block[] | null>(null);
-  const [selected, setSelected] = useState(event.blocks[0].id);
+function draftKey(id: string) {
+  return "encore:layout:" + id;
+}
+function clearDraft(id: string) {
+  try {
+    sessionStorage.removeItem(draftKey(id));
+  } catch {}
+}
+type Change = { blocks: Block[]; selected: string };
+type Draft = Change & { base: string };
+function loadDraft(id: string): Draft | null {
+  try {
+    const value = JSON.parse(
+      sessionStorage.getItem(draftKey(id)) || "null",
+    ) as Draft | null;
+    if (
+      !value ||
+      !Array.isArray(value.blocks) ||
+      !value.blocks.length ||
+      value.blocks.length > 16 ||
+      value.blocks.some(
+        (b) =>
+          typeof b?.name !== "string" ||
+          !Number.isInteger(b.rows) ||
+          !Number.isInteger(b.cols) ||
+          b.cols < 0 ||
+          b.rows < 0 ||
+          b.rows > 17 ||
+          b.cols > 28,
+      )
+    )
+      return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+function Builder({ event, refresh }: ToolProps) {
+  const [restored] = useState(() => loadDraft(event.eventId));
+  const [draft, setDraft] = useState<Block[] | null>(restored?.blocks ?? null);
+  const [selected, setSelected] = useState(
+    restored?.selected ?? event.blocks[0].id,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
-  const drag = useRef<{ start: Block; x: number; y: number; scale: number } | null>(null);
+  const [deleted, setDeleted] = useState("");
+  const [past, setPast] = useState<Change[]>([]);
+  const [future, setFuture] = useState<Change[]>([]);
+  const [zoom, setZoom] = useState(1);
+  const { rows } = useSections(event);
+  const viewport = useRef<HTMLDivElement>(null);
+  const drag = useRef<{
+    start: Block;
+    x: number;
+    y: number;
+    scale: number;
+    moved: boolean;
+  } | null>(null);
+  const serverLayout = JSON.stringify(event.blocks);
+  const baseline = useRef(restored?.base ?? serverLayout);
   const blocks = draft ?? event.blocks;
   const block = blocks.find((b) => b.id === selected) ?? blocks[0];
   const capacity = blocks.reduce((sum, b) => sum + b.rows * b.cols, 0);
   const conflicts = blocks.filter((a) => blocks.some((b) => overlaps(a, b)));
-  const issue = event.held
-    ? "Publishing is paused while guests have active seat holds."
-    : conflicts.length
-      ? "Move sections apart to allow space for seats and labels."
-      : blocks.some((b) => !b.name.trim() || !b.price || !b.cols || !b.rows)
-        ? "Complete all section fields."
-        : new Set(blocks.map((b) => b.name.trim().toLowerCase())).size < blocks.length
-          ? "Section names must be unique."
-          : "";
+  const initialName = event.blocks.find((b) => b.id === block.id)?.name;
+  const sales = rows.find((r) => r.section === initialName)?.sold ?? 0;
+  const issue =
+    draft && baseline.current !== serverLayout
+      ? "The live layout changed. Reset to load the new layout before editing."
+      : event.held
+        ? "Publishing is paused while guests have active seat holds."
+        : conflicts.length
+          ? "Separate " +
+            conflicts.map((b) => b.name || "Untitled").join(" and ") +
+            " to leave space for seats and labels."
+          : blocks.some((b) => !b.name.trim() || !b.price || !b.cols || !b.rows)
+            ? "Complete all section fields."
+            : new Set(blocks.map((b) => b.name.trim().toLowerCase())).size <
+                blocks.length
+              ? "Section names must be unique."
+              : "";
 
   useEffect(() => {
     if (!draft) return;
-    function warn(e: BeforeUnloadEvent) {
-      e.preventDefault();
-      e.returnValue = true;
-    }
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [draft]);
 
-  function edit(next: Block[] | null) {
-    if (busy) return;
-    setDraft(next);
-    markDirty(Boolean(next));
+    try {
+      sessionStorage.setItem(
+        draftKey(event.eventId),
+        JSON.stringify({ blocks: draft, selected, base: baseline.current }),
+      );
+    } catch {
+      function warn(e: BeforeUnloadEvent) {
+        e.preventDefault();
+        e.returnValue = true;
+      }
+      window.addEventListener("beforeunload", warn);
+      return () => window.removeEventListener("beforeunload", warn);
+    }
+  }, [draft, selected, event.eventId]);
+
+  function apply(next: Block[], id: string) {
+    setDeleted("");
+    const changed = JSON.stringify(next) !== serverLayout;
+    if (!draft) baseline.current = serverLayout;
+    setDraft(changed ? next : null);
+    if (!changed) clearDraft(event.eventId);
+
+    setSelected(id);
     setSaved(false);
     setError("");
   }
-
-  function update(change: Partial<Block>, base = block) {
-    const next = { ...base, ...change };
-    edit(blocks.map((b) => (b.id === base.id ? position(next, next.x, next.y) : b)));
+  function edit(next: Block[], id = block.id, remember = true) {
+    if (busy || JSON.stringify(blocks) === JSON.stringify(next)) return;
+    if (remember)
+      setPast((history) => [
+        ...history.slice(-49),
+        { blocks, selected: block.id },
+      ]);
+    setFuture([]);
+    apply(next, id);
   }
-
-  function move(e: PointerEvent<SVGGElement>) {
-    const origin = drag.current;
-    if (!origin || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
-    update(
-      {
-        x: origin.start.x + (e.clientX - origin.x) * origin.scale,
-        y: origin.start.y + (e.clientY - origin.y) * origin.scale,
-      },
-      origin.start,
+  function jump(undo: boolean) {
+    const from = undo ? past : future;
+    const step = from.at(-1);
+    if (!step || busy) return;
+    const current = { blocks, selected: block.id };
+    if (undo) {
+      setPast(past.slice(0, -1));
+      setFuture([...future, current]);
+    } else {
+      setFuture(future.slice(0, -1));
+      setPast([...past, current]);
+    }
+    apply(step.blocks, step.selected);
+  }
+  function reset() {
+    if (!draft || busy) return;
+    setPast([]);
+    setFuture([]);
+    baseline.current = serverLayout;
+    apply(event.blocks, event.blocks[0].id);
+  }
+  function update(change: Partial<Block>, base = block, remember = true) {
+    const next = { ...base, ...change };
+    edit(
+      blocks.map((b) =>
+        b.id === base.id ? position(next, next.x, next.y) : b,
+      ),
+      base.id,
+      remember,
     );
   }
-
+  function move(e: PointerEvent<SVGGElement>) {
+    const origin = drag.current;
+    if (
+      !origin ||
+      !e.currentTarget.hasPointerCapture(e.pointerId) ||
+      origin.start.id !== e.currentTarget.dataset.block
+    )
+      return;
+    const dx = e.clientX - origin.x,
+      dy = e.clientY - origin.y;
+    if (!origin.moved && Math.hypot(dx, dy) < 3) return;
+    let x = origin.start.x + dx * origin.scale,
+      y = origin.start.y + dy * origin.scale;
+    if (!e.altKey) {
+      const other = blocks.filter((b) => b.id !== origin.start.id);
+      x = other.find((b) => Math.abs(b.x - x) < 5)?.x ?? x;
+      y = other.find((b) => Math.abs(b.y - y) < 5)?.y ?? y;
+    }
+    const next = position(origin.start, x, y);
+    if (block.x === next.x && block.y === next.y) return;
+    update(next, origin.start, !origin.moved);
+    origin.moved = true;
+  }
   async function publish() {
+    if (!draft || issue || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -717,7 +1446,10 @@ function Builder({ event, refresh, markDirty }: ToolProps & { markDirty: (dirty:
       });
       await refresh();
       setDraft(null);
-      markDirty(false);
+      clearDraft(event.eventId);
+      setPast([]);
+      setFuture([]);
+      setDeleted("");
       setSaved(true);
     } catch (err) {
       setError(message(err));
@@ -725,135 +1457,301 @@ function Builder({ event, refresh, markDirty }: ToolProps & { markDirty: (dirty:
       setBusy(false);
     }
   }
-
+  const lockedReason = sales
+    ? "Sold seats prevent deletion"
+    : blocks.length === 1
+      ? "Keep one section"
+      : "";
+  function removeSection() {
+    if (busy || lockedReason) return;
+    const next = blocks.filter((b) => b.id !== block.id);
+    edit(next, next[Math.max(0, blocks.indexOf(block) - 1)].id);
+    setDeleted(block.name || "Untitled");
+  }
+  function changeZoom(value: number) {
+    setZoom(value);
+    requestAnimationFrame(() => {
+      const pane = viewport.current;
+      if (!pane) return;
+      pane.scrollTo({
+        left:
+          ((block.x + width(block) / 2) / 760) * pane.scrollWidth -
+          pane.clientWidth / 2,
+        top:
+          ((block.y + height(block) / 2) / 490) * pane.scrollHeight -
+          pane.clientHeight / 2,
+      });
+    });
+  }
   return (
-    <div className={s.tools}>
+    <div
+      className={s.tools + " " + s.builder}
+      onKeyDown={(e) => {
+        if (
+          e.target instanceof HTMLInputElement ||
+          e.target instanceof HTMLSelectElement
+        )
+          return;
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+          e.preventDefault();
+          jump(!e.shiftKey);
+        }
+      }}
+    >
       <section className={s.panel}>
         <div className={s.row}>
-          <h2>{capacity} seats</h2>
+          <h2>
+            {capacity} seats <small>· {blocks.length} sections</small>
+          </h2>
           <button
             className={s.secondary}
             disabled={busy || blocks.length >= 16}
             onClick={() => {
-              const item = addBlock(blocks, event.show.price);
-              setSelected(item.id);
-              edit([...blocks, item]);
+              const item = addBlock(blocks, block.price || event.show.price);
+              if (!item) {
+                setSaved(false);
+                setError(
+                  "No space for another section. Move or resize existing sections.",
+                );
+                return;
+              }
+              edit([...blocks, item], item.id);
+              setZoom(1);
             }}
           >
             <Plus size={16} />
             Add section
           </button>
         </div>
-        <svg className={s.canvas} viewBox="0 0 760 490" aria-label="Venue layout">
-          <rect x="225" y="14" width="310" height="44" rx="10" fill="#2d2d34" />
-          <text
-            x="380"
-            y="41"
-            textAnchor="middle"
-            fill="#d1d1d9"
-            fontSize="14"
-            fontWeight="700"
-            letterSpacing="4"
+        <div className={s.manage}>
+          <div>
+            <small>Selected section</small>
+            <strong>{block.name || "Untitled"}</strong>
+          </div>
+          <div>
+            <button
+              className={s.delete}
+              disabled={busy || !!lockedReason}
+              onClick={removeSection}
+            >
+              <Trash2 size={15} /> Delete section
+            </button>
+            {lockedReason && <small>{lockedReason}</small>}
+          </div>
+        </div>
+        {deleted && (
+          <div role="status" className={s.undoNotice}>
+            <span>{deleted} removed</span>
+            <button onClick={() => jump(true)}>
+              <Undo2 size={15} />
+              Undo deletion
+            </button>
+          </div>
+        )}
+        <div className={s.viewport} ref={viewport}>
+          <svg
+            className={s.canvas}
+            style={{ width: zoom * 100 + "%" }}
+            viewBox="0 0 760 490"
+            aria-label="Venue layout"
           >
-            STAGE
-          </text>
-          {blocks.map((b) => {
-            const w = Math.max(0, width(b)),
-              h = Math.max(0, height(b));
-            const color = conflicts.includes(b) ? "#ff658c" : b === block ? "#ff653d" : "#9999af";
-            return (
-              <g
-                key={b.id}
-                transform={`translate(${b.x} ${b.y})`}
-                tabIndex={0}
-                role="button"
-                aria-pressed={b === block}
-                aria-label={b.name}
-                onFocus={() => setSelected(b.id)}
-                onKeyDown={(e) => {
-                  const arrows = {
-                    ArrowLeft: [-1, 0],
-                    ArrowRight: [1, 0],
-                    ArrowUp: [0, -1],
-                    ArrowDown: [0, 1],
-                  };
-                  if (!(e.key in arrows)) return;
-                  e.preventDefault();
-                  const [x, y] = arrows[e.key as keyof typeof arrows];
-                  const step = e.shiftKey ? 10 : 1;
-                  update({ x: b.x + x * step, y: b.y + y * step }, b);
-                }}
-                onPointerDown={(e) => {
-                  if (busy || !e.isPrimary || e.button !== 0) return;
-                  const svg = e.currentTarget.ownerSVGElement!;
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  drag.current = {
-                    start: b,
-                    x: e.clientX,
-                    y: e.clientY,
-                    scale: 760 / svg.getBoundingClientRect().width,
-                  };
-                  setSelected(b.id);
-                }}
-                onPointerMove={move}
-                onLostPointerCapture={() => {
-                  drag.current = null;
-                }}
-              >
-                <rect
-                  x="-11"
-                  y="-32"
-                  width={w + 22}
-                  height={h + 43}
-                  rx="8"
-                  stroke={color}
-                  strokeOpacity={b === block ? 1 : 0.24}
-                  fill={color}
-                  fillOpacity={b === block ? 0.11 : 0.04}
-                />
-                <text x={w / 2} y={-18} fill={color} textAnchor="middle" fontWeight={700} fontSize="12">
-                  {b.name.length * 7 > w + 20
-                    ? b.name.slice(0, Math.max(1, Math.floor(w / 7))) + "…"
-                    : b.name}
-                </text>
-                {Array.from({ length: b.rows * b.cols }, (_, i) => (
-                  <circle
-                    key={i}
-                    cx={(i % b.cols) * pitch}
-                    cy={Math.floor(i / b.cols) * pitch}
-                    r="7.2"
+            <Stage />
+            {blocks.map((b) => {
+              const w = Math.max(0, width(b)),
+                h = Math.max(0, height(b));
+              const color = conflicts.includes(b)
+                ? "#ff658c"
+                : b === block
+                  ? "#ff693e"
+                  : "#a1a1b7";
+              const short = w < 65;
+              return (
+                <g
+                  key={b.id}
+                  data-block={b.id}
+                  transform={`translate(${b.x} ${b.y})`}
+                  tabIndex={0}
+                  role="button"
+                  aria-pressed={b === block}
+                  aria-label={b.name}
+                  onFocus={() => setSelected(b.id)}
+                  onKeyDown={(e) => {
+                    if (
+                      (e.key === "Delete" || e.key === "Backspace") &&
+                      block.id === b.id
+                    ) {
+                      e.preventDefault();
+                      if (!e.repeat) removeSection();
+                      return;
+                    }
+                    const arrows = {
+                      ArrowLeft: [-1, 0],
+                      ArrowRight: [1, 0],
+                      ArrowUp: [0, -1],
+                      ArrowDown: [0, 1],
+                    };
+                    if (!(e.key in arrows)) return;
+                    e.preventDefault();
+                    const [x, y] = arrows[e.key as keyof typeof arrows];
+                    const step = e.shiftKey ? 10 : 1;
+                    update({ x: b.x + x * step, y: b.y + y * step }, b);
+                  }}
+                  onPointerDown={(e) => {
+                    if (busy || !e.isPrimary || e.button !== 0) return;
+                    const svg = e.currentTarget.ownerSVGElement!;
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    drag.current = {
+                      start: b,
+                      x: e.clientX,
+                      y: e.clientY,
+                      scale: 760 / svg.getBoundingClientRect().width,
+                      moved: false,
+                    };
+                    setSelected(b.id);
+                  }}
+                  onPointerMove={move}
+                  onLostPointerCapture={() => {
+                    drag.current = null;
+                  }}
+                >
+                  <title>
+                    {b.name} · {money(b.price)}
+                  </title>
+                  <rect
+                    x="-11"
+                    y="-32"
+                    width={w + 22}
+                    height={h + 43}
+                    rx="8"
+                    stroke={color}
+                    strokeOpacity={b === block ? 1 : 0.24}
                     fill={color}
+                    fillOpacity={b === block ? 0.11 : 0.04}
                   />
-                ))}
-              </g>
-            );
-          })}
-        </svg>
-        <p className={s.hint}>
-          <Move size={15} />
-          Drag sections or use arrow keys to move them.
-        </p>
+                  <text
+                    x={w / 2}
+                    y={-18}
+                    fill={color}
+                    textAnchor="middle"
+                    fontWeight={700}
+                    fontSize="12"
+                  >
+                    {short
+                      ? String(blocks.indexOf(b) + 1).padStart(2, "0")
+                      : shortName(b.name, w + 18)}
+                  </text>
+                  {Array.from({ length: b.rows * b.cols }, (_, i) => (
+                    <circle
+                      key={i}
+                      cx={(i % b.cols) * pitch}
+                      cy={Math.floor(i / b.cols) * pitch}
+                      r="7.2"
+                      fill={color}
+                    />
+                  ))}
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+        <div className={s.row}>
+          <div className={s.history}>
+            <button
+              aria-label="Undo"
+              title="Undo"
+              disabled={!past.length || busy}
+              onClick={() => jump(true)}
+            >
+              <Undo2 size={16} />
+            </button>
+            <button
+              aria-label="Redo"
+              title="Redo"
+              disabled={!future.length || busy}
+              onClick={() => jump(false)}
+            >
+              <Redo2 size={16} />
+            </button>
+          </div>
+          <div className={s.history}>
+            <button
+              aria-label="Zoom out"
+              disabled={zoom <= 1}
+              onClick={() => changeZoom(zoom - 0.5)}
+            >
+              <Minus size={16} />
+            </button>
+            <button aria-label="Fit venue" onClick={() => changeZoom(1)}>
+              <Expand size={14} />
+              {zoom * 100}%
+            </button>
+            <button
+              aria-label="Zoom in"
+              disabled={zoom >= 3}
+              onClick={() => changeZoom(zoom + 0.5)}
+            >
+              <Plus size={16} />
+            </button>
+          </div>
+        </div>
+        <div className={s.coords}>
+          <span>
+            <Move size={15} />
+            {String(blocks.indexOf(block) + 1).padStart(2, "0")} ·{" "}
+            {block.name || "Untitled"}
+          </span>
+          <div className={s.xy}>
+            {(["x", "y"] as const).map((axis) => (
+              <label key={block.id + axis + block[axis]}>
+                {axis.toUpperCase()}
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  aria-label={axis.toUpperCase() + " position"}
+                  defaultValue={block[axis]}
+                  disabled={busy}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                    if (e.key === "Escape") {
+                      e.currentTarget.value = String(block[axis]);
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  onBlur={(e) => {
+                    const input = e.currentTarget;
+                    const value =
+                      input.value === "" ? block[axis] : Number(input.value);
+                    const next = position(
+                      block,
+                      axis === "x" ? value : block.x,
+                      axis === "y" ? value : block.y,
+                    );
+                    input.value = String(next[axis]);
+                    if (next[axis] !== block[axis]) update(next);
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className={s.hint}>
+          Drag or use arrow keys to move. Press Delete to remove the selected
+          section.
+        </div>
       </section>
       <section className={s.panel}>
         <div className={s.row}>
           <h2>Section settings</h2>
-          <button
-            className={s.delete}
-            aria-label="Delete section"
-            disabled={busy || blocks.length === 1}
-            onClick={() => {
-              const next = blocks.filter((b) => b !== block);
-              setSelected(next[0].id);
-              edit(next);
-            }}
-          >
-            <Trash2 size={17} />
-          </button>
         </div>
         <label className={s.select}>
-          <select aria-label="Select section" value={block.id} onChange={(e) => setSelected(e.target.value)}>
+          <select
+            aria-label="Select section"
+            value={block.id}
+            onChange={(e) => setSelected(e.target.value)}
+          >
             {blocks.map((b) => (
               <option key={b.id} value={b.id}>
+                {String(blocks.indexOf(b) + 1).padStart(2, "0")} ·{" "}
                 {b.name || "Untitled"} · {money(b.price)}
               </option>
             ))}
@@ -867,10 +1765,10 @@ function Builder({ event, refresh, markDirty }: ToolProps & { markDirty: (dirty:
           }}
         >
           <label>
-            Name
+            {sales ? "Name · Locked after first sale" : "Name"}
             <input
               required
-              disabled={busy}
+              disabled={busy || sales > 0}
               maxLength={24}
               value={block.name}
               onChange={(e) => update({ name: e.target.value })}
@@ -889,23 +1787,34 @@ function Builder({ event, refresh, markDirty }: ToolProps & { markDirty: (dirty:
                     required
                     disabled={busy}
                     value={block[field] || ""}
-                    onChange={(e) => update({ [field]: clamp(+e.target.value, 0, max) })}
+                    onChange={(e) =>
+                      update({ [field]: clamp(+e.target.value, 0, max) })
+                    }
                   />
                 </label>
               );
             })}
           </div>
           <p>
-            {block.rows * block.cols} seats · {money(block.rows * block.cols * block.price)} at capacity
+            {sales > 0 ? sales + " sold · " : ""}
+            {block.rows * block.cols} seats ·{" "}
+            {money(block.rows * block.cols * block.price)} at capacity
           </p>
           <hr />
-          <button className={s.primary} disabled={busy || !draft || !!issue}>
-            {busy ? "Publishing…" : "Publish layout"}
-          </button>
-          <button type="button" className={s.secondary} disabled={busy || !draft} onClick={() => edit(null)}>
-            <RefreshCw size={14} />
-            Reset changes
-          </button>
+          <div className={s.publish}>
+            <button className={s.primary} disabled={busy || !draft || !!issue}>
+              {busy ? "Publishing…" : "Publish layout"}
+            </button>
+            <button
+              type="button"
+              className={s.secondary}
+              disabled={busy || !draft}
+              onClick={reset}
+            >
+              <RefreshCw size={14} />
+              Reset changes
+            </button>
+          </div>
           {saved && (
             <p className={s.success} role="status">
               <Check size={16} />
@@ -918,7 +1827,9 @@ function Builder({ event, refresh, markDirty }: ToolProps & { markDirty: (dirty:
               {issue || error}
             </p>
           )}
-          {event.sold > 0 && <p>Keep the names and seat numbers of sections with sold tickets.</p>}
+          {draft && !issue && !error && (
+            <p role="status">Unpublished changes · Saved in this tab</p>
+          )}
         </form>
       </section>
     </div>

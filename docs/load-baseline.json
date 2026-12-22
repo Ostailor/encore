@@ -1,0 +1,809 @@
+{
+  "generatedAt": "2026-12-22T00:54:26.217Z",
+  "environment": {
+    "node": "v24.22.1",
+    "postgres": "17.11 (Homebrew)",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M4 Pro",
+    "pool": 12,
+    "capacity": 288,
+    "smoke": false
+  },
+  "scenarios": [
+    {
+      "kind": "hot",
+      "buyers": 25,
+      "winners": 1,
+      "conflicts": 24,
+      "tickets": 1,
+      "duplicates": 0,
+      "holds": 1,
+      "requests": 26,
+      "peakInFlight": 25,
+      "firstResponseMs": 15.68,
+      "lastSentMs": 1.12,
+      "elapsedMs": 45.98,
+      "buyersPerSecond": 543.66,
+      "p50Ms": 34.03,
+      "p95Ms": 42.92,
+      "p99Ms": 45.98,
+      "maxMs": 45.98,
+      "timeline": [
+        {
+          "ms": 0,
+          "winners": 0,
+          "conflicts": 0,
+          "tickets": 0
+        },
+        {
+          "ms": 25.44,
+          "winners": 0,
+          "conflicts": 7,
+          "tickets": 0
+        },
+        {
+          "ms": 45.98,
+          "winners": 1,
+          "conflicts": 24,
+          "tickets": 1
+        }
+      ]
+    },
+    {
+      "kind": "hot",
+      "buyers": 100,
+      "winners": 1,
+      "conflicts": 99,
+      "tickets": 1,
+      "duplicates": 0,
+      "holds": 1,
+      "requests": 101,
+      "peakInFlight": 100,
+      "firstResponseMs": 21.33,
+      "lastSentMs": 2.66,
+      "elapsedMs": 89.58,
+      "buyersPerSecond": 1116.35,
+      "p50Ms": 58.15,
+      "p95Ms": 86.01,
+      "p99Ms": 87.84,
+      "maxMs": 89.58,
+      "timeline": [
+        {
+          "ms": 0,
+          "winners": 0,
+          "conflicts": 0,
+          "tickets": 0
+        },
+        {
+          "ms": 25.35,
+          "winners": 0,
+          "conflicts": 4,
+          "tickets": 0
+        },
+        {
+          "ms": 50.94,
+          "winners": 0,
+          "conflicts": 38,
+          "tickets": 0
+        },
+        {
+          "ms": 76.43,
+          "winners": 0,
+          "conflicts": 78,
+          "tickets": 0
+        },
+        {
+          "ms": 89.58,
+          "winners": 1,
+          "conflicts": 99,
+          "tickets": 1
+        }
+      ]
+    },
+    {
+      "kind": "hot",
+      "buyers": 250,
+      "winners": 1,
+      "conflicts": 249,
+      "tickets": 1,
+      "duplicates": 0,
+      "holds": 1,
+      "requests": 251,
+      "peakInFlight": 250,
+      "firstResponseMs": 45.02,
+      "lastSentMs": 5.57,
+      "elapsedMs": 180.64,
+      "buyersPerSecond": 1383.95,
+      "p50Ms": 113.81,
+      "p95Ms": 174.7,
+      "p99Ms": 178.54,
+      "maxMs": 180.64,
+      "timeline": [
+        {
+          "ms": 0,
+          "winners": 0,
+          "conflicts": 0,
+          "tickets": 0
+        },
+        {
+          "ms": 46.24,
+          "winners": 0,
+          "conflicts": 1,
+          "tickets": 0
+        },
+        {
+          "ms": 71.59,
+          "winners": 0,
+          "conflicts": 46,
+          "tickets": 0
+        },
+        {
+          "ms": 96.84,
+          "winners": 0,
+          "conflicts": 96,
+          "tickets": 0
+        },
+        {
+          "ms": 124.31,
+          "winners": 0,
+          "conflicts": 139,
+          "tickets": 0
+        },
+        {
+          "ms": 149.73,
+          "winners": 0,
+          "conflicts": 186,
+          "tickets": 0
+        },
+        {
+          "ms": 175.17,
+          "winners": 0,
+          "conflicts": 239,
+          "tickets": 0
+        },
+        {
+          "ms": 180.64,
+          "winners": 1,
+          "conflicts": 249,
+          "tickets": 1
+        }
+      ]
+    },
+    {
+      "kind": "hot",
+      "buyers": 500,
+      "winners": 1,
+      "conflicts": 499,
+      "tickets": 1,
+      "duplicates": 0,
+      "holds": 1,
+      "requests": 501,
+      "peakInFlight": 500,
+      "firstResponseMs": 81.28,
+      "lastSentMs": 11.49,
+      "elapsedMs": 296.81,
+      "buyersPerSecond": 1684.58,
+      "p50Ms": 192.82,
+      "p95Ms": 284.26,
+      "p99Ms": 292.13,
+      "maxMs": 296.81,
+      "timeline": [
+        {
+          "ms": 0,
+          "winners": 0,
+          "conflicts": 0,
+          "tickets": 0
+        },
+        {
+          "ms": 82.5,
+          "winners": 0,
+          "conflicts": 1,
+          "tickets": 0
+        },
+        {
+          "ms": 107.64,
+          "winners": 0,
+          "conflicts": 53,
+          "tickets": 0
+        },
+        {
+          "ms": 132.8,
+          "winners": 0,
+          "conflicts": 112,
+          "tickets": 0
+        },
+        {
+          "ms": 157.99,
+          "winners": 0,
+          "conflicts": 161,
+          "tickets": 0
+        },
+        {
+          "ms": 183.12,
+          "winners": 0,
+          "conflicts": 225,
+          "tickets": 0
+        },
+        {
+          "ms": 208.4,
+          "winners": 0,
+          "conflicts": 290,
+          "tickets": 0
+        },
+        {
+          "ms": 233.76,
+          "winners": 0,
+          "conflicts": 347,
+          "tickets": 0
+        },
+        {
+          "ms": 258.91,
+          "winners": 0,
+          "conflicts": 410,
+          "tickets": 0
+        },
+        {
+          "ms": 284.26,
+          "winners": 0,
+          "conflicts": 475,
+          "tickets": 0
+        },
+        {
+          "ms": 296.81,
+          "winners": 1,
+          "conflicts": 499,
+          "tickets": 1
+        }
+      ]
+    },
+    {
+      "kind": "hot",
+      "buyers": 1000,
+      "winners": 1,
+      "conflicts": 999,
+      "tickets": 1,
+      "duplicates": 0,
+      "holds": 1,
+      "requests": 1001,
+      "peakInFlight": 1000,
+      "firstResponseMs": 149.45,
+      "lastSentMs": 23.41,
+      "elapsedMs": 595.53,
+      "buyersPerSecond": 1679.18,
+      "p50Ms": 389.49,
+      "p95Ms": 571.72,
+      "p99Ms": 589.92,
+      "maxMs": 595.53,
+      "timeline": [
+        {
+          "ms": 0,
+          "winners": 0,
+          "conflicts": 0,
+          "tickets": 0
+        },
+        {
+          "ms": 150.58,
+          "winners": 0,
+          "conflicts": 1,
+          "tickets": 0
+        },
+        {
+          "ms": 175.81,
+          "winners": 0,
+          "conflicts": 34,
+          "tickets": 0
+        },
+        {
+          "ms": 201.3,
+          "winners": 0,
+          "conflicts": 78,
+          "tickets": 0
+        },
+        {
+          "ms": 226.45,
+          "winners": 0,
+          "conflicts": 120,
+          "tickets": 0
+        },
+        {
+          "ms": 251.61,
+          "winners": 0,
+          "conflicts": 176,
+          "tickets": 0
+        },
+        {
+          "ms": 276.62,
+          "winners": 0,
+          "conflicts": 233,
+          "tickets": 0
+        },
+        {
+          "ms": 301.84,
+          "winners": 0,
+          "conflicts": 293,
+          "tickets": 0
+        },
+        {
+          "ms": 327.33,
+          "winners": 0,
+          "conflicts": 355,
+          "tickets": 0
+        },
+        {
+          "ms": 352.75,
+          "winners": 0,
+          "conflicts": 409,
+          "tickets": 0
+        },
+        {
+          "ms": 377.93,
+          "winners": 0,
+          "conflicts": 472,
+          "tickets": 0
+        },
+        {
+          "ms": 403.03,
+          "winners": 0,
+          "conflicts": 534,
+          "tickets": 0
+        },
+        {
+          "ms": 428.41,
+          "winners": 0,
+          "conflicts": 593,
+          "tickets": 0
+        },
+        {
+          "ms": 453.43,
+          "winners": 0,
+          "conflicts": 656,
+          "tickets": 0
+        },
+        {
+          "ms": 478.5,
+          "winners": 0,
+          "conflicts": 723,
+          "tickets": 0
+        },
+        {
+          "ms": 503.86,
+          "winners": 0,
+          "conflicts": 787,
+          "tickets": 0
+        },
+        {
+          "ms": 529,
+          "winners": 0,
+          "conflicts": 855,
+          "tickets": 0
+        },
+        {
+          "ms": 554.18,
+          "winners": 0,
+          "conflicts": 913,
+          "tickets": 0
+        },
+        {
+          "ms": 579.31,
+          "winners": 0,
+          "conflicts": 966,
+          "tickets": 0
+        },
+        {
+          "ms": 595.53,
+          "winners": 1,
+          "conflicts": 999,
+          "tickets": 1
+        }
+      ]
+    },
+    {
+      "kind": "overlap",
+      "buyers": 1000,
+      "winners": 96,
+      "conflicts": 904,
+      "tickets": 192,
+      "duplicates": 0,
+      "holds": 96,
+      "requests": 1096,
+      "peakInFlight": 1000,
+      "firstResponseMs": 142.63,
+      "lastSentMs": 19.87,
+      "elapsedMs": 1130.02,
+      "buyersPerSecond": 884.94,
+      "p50Ms": 756.34,
+      "p95Ms": 1090.76,
+      "p99Ms": 1123.35,
+      "maxMs": 1130.02,
+      "timeline": [
+        {
+          "ms": 0,
+          "winners": 0,
+          "conflicts": 0,
+          "tickets": 0
+        },
+        {
+          "ms": 303.68,
+          "winners": 0,
+          "conflicts": 1,
+          "tickets": 0
+        },
+        {
+          "ms": 329.13,
+          "winners": 0,
+          "conflicts": 49,
+          "tickets": 0
+        },
+        {
+          "ms": 354.21,
+          "winners": 0,
+          "conflicts": 89,
+          "tickets": 0
+        },
+        {
+          "ms": 379.23,
+          "winners": 0,
+          "conflicts": 125,
+          "tickets": 0
+        },
+        {
+          "ms": 404.51,
+          "winners": 0,
+          "conflicts": 168,
+          "tickets": 0
+        },
+        {
+          "ms": 429.86,
+          "winners": 0,
+          "conflicts": 212,
+          "tickets": 0
+        },
+        {
+          "ms": 458.94,
+          "winners": 0,
+          "conflicts": 231,
+          "tickets": 0
+        },
+        {
+          "ms": 484.03,
+          "winners": 0,
+          "conflicts": 267,
+          "tickets": 0
+        },
+        {
+          "ms": 510.29,
+          "winners": 0,
+          "conflicts": 296,
+          "tickets": 0
+        },
+        {
+          "ms": 535.86,
+          "winners": 0,
+          "conflicts": 310,
+          "tickets": 0
+        },
+        {
+          "ms": 561.19,
+          "winners": 0,
+          "conflicts": 338,
+          "tickets": 0
+        },
+        {
+          "ms": 586.74,
+          "winners": 0,
+          "conflicts": 365,
+          "tickets": 0
+        },
+        {
+          "ms": 612.84,
+          "winners": 0,
+          "conflicts": 391,
+          "tickets": 0
+        },
+        {
+          "ms": 639.54,
+          "winners": 0,
+          "conflicts": 399,
+          "tickets": 0
+        },
+        {
+          "ms": 664.75,
+          "winners": 0,
+          "conflicts": 407,
+          "tickets": 0
+        },
+        {
+          "ms": 689.84,
+          "winners": 0,
+          "conflicts": 420,
+          "tickets": 0
+        },
+        {
+          "ms": 714.95,
+          "winners": 0,
+          "conflicts": 452,
+          "tickets": 0
+        },
+        {
+          "ms": 740.16,
+          "winners": 0,
+          "conflicts": 478,
+          "tickets": 0
+        },
+        {
+          "ms": 765.41,
+          "winners": 0,
+          "conflicts": 512,
+          "tickets": 0
+        },
+        {
+          "ms": 791.15,
+          "winners": 0,
+          "conflicts": 537,
+          "tickets": 0
+        },
+        {
+          "ms": 816.74,
+          "winners": 0,
+          "conflicts": 547,
+          "tickets": 0
+        },
+        {
+          "ms": 843.74,
+          "winners": 0,
+          "conflicts": 568,
+          "tickets": 0
+        },
+        {
+          "ms": 869.48,
+          "winners": 0,
+          "conflicts": 583,
+          "tickets": 0
+        },
+        {
+          "ms": 894.85,
+          "winners": 0,
+          "conflicts": 614,
+          "tickets": 0
+        },
+        {
+          "ms": 919.93,
+          "winners": 0,
+          "conflicts": 648,
+          "tickets": 0
+        },
+        {
+          "ms": 945.26,
+          "winners": 0,
+          "conflicts": 685,
+          "tickets": 0
+        },
+        {
+          "ms": 970.82,
+          "winners": 0,
+          "conflicts": 730,
+          "tickets": 0
+        },
+        {
+          "ms": 996.49,
+          "winners": 0,
+          "conflicts": 785,
+          "tickets": 0
+        },
+        {
+          "ms": 1021.7,
+          "winners": 0,
+          "conflicts": 835,
+          "tickets": 0
+        },
+        {
+          "ms": 1047.15,
+          "winners": 0,
+          "conflicts": 895,
+          "tickets": 0
+        },
+        {
+          "ms": 1072.5,
+          "winners": 23,
+          "conflicts": 904,
+          "tickets": 46
+        },
+        {
+          "ms": 1097.71,
+          "winners": 54,
+          "conflicts": 904,
+          "tickets": 108
+        },
+        {
+          "ms": 1123.35,
+          "winners": 86,
+          "conflicts": 904,
+          "tickets": 172
+        },
+        {
+          "ms": 1130.02,
+          "winners": 96,
+          "conflicts": 904,
+          "tickets": 192
+        }
+      ]
+    },
+    {
+      "kind": "sellout",
+      "buyers": 1000,
+      "winners": 288,
+      "conflicts": 712,
+      "tickets": 288,
+      "duplicates": 0,
+      "holds": 288,
+      "requests": 1288,
+      "peakInFlight": 1000,
+      "firstResponseMs": 145.97,
+      "lastSentMs": 17.49,
+      "elapsedMs": 1042.72,
+      "buyersPerSecond": 959.03,
+      "p50Ms": 770.15,
+      "p95Ms": 1012.88,
+      "p99Ms": 1036.75,
+      "maxMs": 1042.72,
+      "timeline": [
+        {
+          "ms": 0,
+          "winners": 0,
+          "conflicts": 0,
+          "tickets": 0
+        },
+        {
+          "ms": 490.44,
+          "winners": 0,
+          "conflicts": 1,
+          "tickets": 0
+        },
+        {
+          "ms": 515.48,
+          "winners": 0,
+          "conflicts": 63,
+          "tickets": 0
+        },
+        {
+          "ms": 540.64,
+          "winners": 0,
+          "conflicts": 120,
+          "tickets": 0
+        },
+        {
+          "ms": 565.69,
+          "winners": 0,
+          "conflicts": 155,
+          "tickets": 0
+        },
+        {
+          "ms": 590.73,
+          "winners": 0,
+          "conflicts": 196,
+          "tickets": 0
+        },
+        {
+          "ms": 616.02,
+          "winners": 0,
+          "conflicts": 240,
+          "tickets": 0
+        },
+        {
+          "ms": 641.35,
+          "winners": 0,
+          "conflicts": 291,
+          "tickets": 0
+        },
+        {
+          "ms": 666.43,
+          "winners": 0,
+          "conflicts": 334,
+          "tickets": 0
+        },
+        {
+          "ms": 691.87,
+          "winners": 0,
+          "conflicts": 365,
+          "tickets": 0
+        },
+        {
+          "ms": 717.23,
+          "winners": 0,
+          "conflicts": 404,
+          "tickets": 0
+        },
+        {
+          "ms": 742.66,
+          "winners": 0,
+          "conflicts": 454,
+          "tickets": 0
+        },
+        {
+          "ms": 767.93,
+          "winners": 0,
+          "conflicts": 495,
+          "tickets": 0
+        },
+        {
+          "ms": 793.02,
+          "winners": 0,
+          "conflicts": 550,
+          "tickets": 0
+        },
+        {
+          "ms": 818.34,
+          "winners": 0,
+          "conflicts": 611,
+          "tickets": 0
+        },
+        {
+          "ms": 843.47,
+          "winners": 0,
+          "conflicts": 671,
+          "tickets": 0
+        },
+        {
+          "ms": 869.18,
+          "winners": 8,
+          "conflicts": 712,
+          "tickets": 8
+        },
+        {
+          "ms": 894.47,
+          "winners": 46,
+          "conflicts": 712,
+          "tickets": 46
+        },
+        {
+          "ms": 919.59,
+          "winners": 86,
+          "conflicts": 712,
+          "tickets": 86
+        },
+        {
+          "ms": 944.59,
+          "winners": 126,
+          "conflicts": 712,
+          "tickets": 126
+        },
+        {
+          "ms": 969.92,
+          "winners": 167,
+          "conflicts": 712,
+          "tickets": 167
+        },
+        {
+          "ms": 995.46,
+          "winners": 210,
+          "conflicts": 712,
+          "tickets": 210
+        },
+        {
+          "ms": 1020.75,
+          "winners": 251,
+          "conflicts": 712,
+          "tickets": 251
+        },
+        {
+          "ms": 1042.72,
+          "winners": 288,
+          "conflicts": 712,
+          "tickets": 288
+        }
+      ]
+    }
+  ],
+  "replays": {
+    "attempts": 100,
+    "tickets": 1,
+    "duplicates": 0,
+    "holds": 1
+  },
+  "scans": {
+    "attempts": 100,
+    "admitted": 1,
+    "rejected": 99
+  }
+}

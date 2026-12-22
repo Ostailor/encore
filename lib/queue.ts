@@ -63,3 +63,13 @@ export async function limitLogin() {
   if (count === 1) await redis().expire(key, 65);
   return count <= 10;
 }
+
+export async function leaveQueue(event: string, uid: string) {
+  const base = "encore:{" + event + "}:";
+  await redis()
+    .multi()
+    .zrem(base + "wait", uid)
+    .zrem(base + "pulse", uid)
+    .zrem(base + "active", uid)
+    .exec();
+}

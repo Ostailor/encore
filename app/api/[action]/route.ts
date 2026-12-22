@@ -1,7 +1,8 @@
+import { runRace, sectionStats, listings } from "@/db/runs";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import * as db from "@/db";
-import { admitted, queue, limitLogin } from "@/lib/queue";
+import { admitted, queue, limitLogin, leaveQueue } from "@/lib/queue";
 import { checkout } from "@/lib/payment";
 import { shows } from "@/lib/shows";
 
@@ -72,10 +73,26 @@ export async function POST(
       case "logout":
         save(false);
         return ok(null);
+      case "listings":
+        return ok(await listings(userId));
       case "prices":
         return ok(await db.startingPrices());
       case "tickets":
         return ok(await db.tickets(userId));
+      case "race":
+        if (
+          !admin ||
+          process.env.DEMO_MODE !== "true" ||
+          !["localhost", "127.0.0.1", "[::1]"].includes(
+            new URL(req.url).hostname,
+          )
+        )
+          return fail("Live runs are available in the local demo only.", 403);
+        return runRace(body.kind, body.buyers);
+      case "leave":
+        if (!show?.demand) return fail("Invalid queue.");
+        await leaveQueue(show.id, userId);
+        return ok(null);
       case "queue":
         if (!show?.demand) return fail("Invalid queue.");
         return ok(await queue(show.id, userId));
@@ -84,7 +101,11 @@ export async function POST(
         if (!show) return fail("Unknown event.");
         if (show.demand && !(await admitted(show.id, userId)))
           return fail("Please rejoin the waiting room.", 403);
-        if (action === "seats") return ok(await db.getSeats(show.id, userId));
+        if (action === "seats")
+          return ok({
+            ...(await db.getSeats(show.id, userId)),
+            serverNow: Date.now(),
+          });
         if (
           !Array.isArray(seatIds) ||
           !seatIds.length ||
@@ -100,12 +121,14 @@ export async function POST(
         if (action === "checkout") return ok(await checkout(id, userId));
         await db.release(id, userId);
         return ok(null);
+      case "sectionStats":
       case "stats":
       case "checkIn":
       case "layout":
         if (!admin) return fail("Organizer access required", 403);
         if (action === "stats") return ok(await db.stats());
         if (!show) return fail("Select an event.");
+        if (action === "sectionStats") return ok(await sectionStats(show.id));
         if (action === "checkIn") {
           if (!uuid(ticketId)) return fail("Invalid ticket code.");
           return ok(await db.checkIn(ticketId, show.id));

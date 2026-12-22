@@ -9,8 +9,9 @@
     "check": "tsc --noEmit",
     "db:setup": "tsx --env-file=.env.local scripts/setup.ts",
     "race": "tsx --env-file=.env.local scripts/race.ts",
-    "verify": "tsx --env-file=.env.local scripts/verify.ts",
-    "verify:realtime": "tsx --env-file=.env.local scripts/realtime.ts"
+    "verify": "tsx scripts/finder.ts && tsx --env-file=.env.local scripts/verify.ts",
+    "verify:realtime": "tsx --env-file=.env.local scripts/realtime.ts",
+    "load": "tsx --env-file=.env.local scripts/load.ts"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "5.3.2",

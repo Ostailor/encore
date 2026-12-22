@@ -85,6 +85,8 @@ async function verify() {
       b = browser(),
       staff = browser();
     await a("stats", {}, 403);
+    await a("sectionStats", { eventId }, 403);
+    await a("race", { kind: "hot", buyers: 100 }, 403);
     await staff("login", { password });
     await staff("stats");
     const { seats } = await a<{ seats: Seat[] }>("seats", { eventId });
@@ -105,6 +107,20 @@ async function verify() {
     );
     console.log(
       "✓ Role checks, ownership, conflicting reservations and idempotent retries",
+    );
+    const listings =
+      await a<Record<string, { expiresAt?: string }>>("listings");
+    assert.equal(listings[eventId].expiresAt, hold.expiresAt);
+    assert.equal(
+      (await b<typeof listings>("listings"))[eventId].expiresAt,
+      undefined,
+    );
+    const sections = await staff<{ held: number }[]>("sectionStats", {
+      eventId,
+    });
+    assert.equal(
+      sections.reduce((sum, x) => sum + x.held, 0),
+      2,
     );
     const [{ owner }] =
       await sql`select owner from encore.holds where id=${hold.id}`;
@@ -167,7 +183,13 @@ async function verify() {
       true,
     );
     await b("seats", { eventId: demand });
-    console.log("✓ Expiration, reclamation and Redis admission");
+    await b("leave", { eventId: demand });
+    await b("seats", { eventId: demand }, 403);
+    await staff("logout");
+    await staff("stats", {}, 403);
+    console.log(
+      "✓ Section totals, hold privacy, expiry, queue admission, exit and staff logout",
+    );
   } finally {
     if (server && server.exitCode === null) {
       server.kill();

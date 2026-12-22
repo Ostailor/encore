@@ -18,7 +18,8 @@ async function race() {
     target.pathname = "/" + dbName;
     process.env.DATABASE_URL = target.href;
     const count = 100;
-    process.env.ENCORE_DB_POOL = String(count);
+    // Leave one connection free to buy another seat while 100 are blocked.
+    process.env.ENCORE_DB_POOL = String(count + 1);
     const db = await import("../db");
     const barrier = postgres(target.href, { max: 1 });
     try {
@@ -46,16 +47,50 @@ async function race() {
         | undefined;
       let waiting = 0;
       let start = 0;
+      const seatKey = `${eventId}:seat:${seat.id}`;
+      const blockedBuyers = async () => {
+        const [activity] =
+          await admin`select count(*)::int as n from pg_stat_activity
+          where datname=${dbName} and wait_event_type='Lock' and wait_event='advisory'
+          and query ilike '%pg_advisory_xact_lock%'`;
+        return Number(activity.n);
+      };
       await barrier.begin(async (gate) => {
-        await gate`select id from encore.events where id=${eventId} for update`;
+        await gate`select pg_advisory_xact_lock(hashtextextended(${seatKey},0))`;
         pending = Promise.allSettled(users.map(buy));
         const deadline = Date.now() + 15000;
         while (waiting < count && Date.now() < deadline) {
-          const [activity] =
-            await admin`select count(*)::int as n from pg_stat_activity
-        where datname=${dbName} and wait_event_type='Lock' and query ilike '%for update%'`;
-          waiting = activity.n;
+          waiting = await blockedBuyers();
           if (waiting < count) await delay(20);
+        }
+        if (waiting === count) {
+          // A coarse event lock would block this unrelated checkout. Keep the
+          // first 100 sessions waiting until the other purchase has committed.
+          const other = free[2];
+          const otherBuyer = randomUUID();
+          const deadline = AbortSignal.timeout(5000);
+          const checkout = async () => {
+            const hold = await db.reserve(
+              eventId,
+              otherBuyer,
+              [other.id],
+              randomUUID(),
+            );
+            return db.fulfill(hold.id, otherBuyer, other.price * 100);
+          };
+          const [issued] = await Promise.race([
+            checkout(),
+            new Promise<never>((_, reject) =>
+              deadline.addEventListener("abort", () =>
+                reject(new Error("Unrelated seat purchase blocked.")),
+              ),
+            ),
+          ]);
+          assert.equal(issued.seat.id, other.id);
+          assert.equal(await blockedBuyers(), count);
+          console.log(
+            `Independent checkout committed on ${other.id} while ${count} buyers waited on ${seat.id}.`,
+          );
         }
         start = performance.now();
       });
@@ -85,7 +120,7 @@ async function race() {
       const [ticket] = winner.tickets;
       assert.equal(ticket.seat.id, seat.id);
       const [persisted] = await barrier`select
-       (select count(*)::int from encore.holds where event_id=${eventId}) as holds,
+       (select count(*)::int from encore.holds where event_id=${eventId} and ${seat.id}=any(seat_ids)) as holds,
        (select count(*)::int from encore.tickets where event_id=${eventId} and seat->>'id'=${seat.id}) as issued`;
       assert.equal(persisted.holds, 1);
       assert.equal(persisted.issued, 1);
@@ -145,8 +180,51 @@ async function race() {
         eventId,
         blocks.map((b) => ({ ...b, y: b.y + 1 })),
       );
+      // Separate carts from the same buyer must contend even on disjoint seats.
+      const sameBuyer = randomUUID();
+      const attempts = await Promise.allSettled(
+        free
+          .slice(3, 13)
+          .map((s) => db.reserve(eventId, sameBuyer, [s.id], randomUUID())),
+      );
+      assert.equal(attempts.filter((r) => r.status === "fulfilled").length, 1);
+      for (const attempt of attempts) {
+        if (attempt.status === "rejected") {
+          assert.match(
+            attempt.reason.message,
+            /Release your current reservation/,
+          );
+        } else {
+          await db.release(attempt.value.id, sameBuyer);
+        }
+      }
+
+      // Hold a conflicting seat lock across the expiry boundary. Fulfillment
+      // must re-read the hold once it acquires the lock.
+      const late = await db.reserve(
+        eventId,
+        "late",
+        [free[1].id],
+        randomUUID(),
+      );
+      let delayed: Promise<void> | undefined;
+      await barrier.begin(async (gate) => {
+        const key = `${eventId}:seat:${free[1].id}`;
+        await gate`select pg_advisory_xact_lock(hashtextextended(${key},0))`;
+        delayed = assert.rejects(
+          db.fulfill(late.id, "late"),
+          /Reservation expired/,
+        );
+        const deadline = Date.now() + 5000;
+        while ((await blockedBuyers()) === 0 && Date.now() < deadline)
+          await delay(20);
+        assert.equal(await blockedBuyers(), 1);
+        await gate`update encore.holds set expires_at=now()-interval '1 second' where id=${late.id}`;
+      });
+      await delayed;
+      assert.deepEqual(await db.tickets("late"), []);
       console.log(
-        "Passed payment replay, concurrent scans, cart atomicity, expiry and layout checks.",
+        "Passed replay, concurrent scans, cart atomicity, buyer isolation, expiry during lock wait and layout checks.",
       );
     } finally {
       await Promise.all([db.close(), barrier.end()]);

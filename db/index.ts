@@ -11,7 +11,7 @@ export { InventoryError };
 const globalDB = globalThis as typeof globalThis & {
   encoreConnection?: ReturnType<typeof postgres>;
 };
-const connection = (globalDB.encoreConnection ??= postgres(
+export const connection = (globalDB.encoreConnection ??= postgres(
   process.env.DATABASE_URL ?? "",
   {
     prepare: false,
@@ -20,7 +20,7 @@ const connection = (globalDB.encoreConnection ??= postgres(
     onnotice: () => {},
   },
 ));
-const db = drizzle(connection);
+export const db = drizzle(connection);
 export async function close() {
   await connection.end();
 }
@@ -93,16 +93,45 @@ async function signal(tx: Tx, eventId: string) {
     });
 }
 
-// Single lock order for every inventory write. READ COMMITTED ensures the next
-// statement sees the preceding writer's commit even after waiting on this lock.
-async function lock(tx: Tx, eventId: string) {
+// Only a layout change needs an exclusive event lock. All cart mutations
+// acquire a compatible share lock first so the layout stays fixed.
+async function lockLayout(tx: Tx, eventId: string, mode: "share" | "update") {
   const [event] = await tx
     .select()
     .from(events)
     .where(eq(events.id, eventId))
-    .for("update");
+    .for(mode);
   if (!event) throw new InventoryError("Event unavailable.");
   return event.blocks;
+}
+
+async function lockCart(
+  tx: Tx,
+  eventId: string,
+  userId: string,
+  seats: string[],
+) {
+  const blocks = await lockLayout(tx, eventId, "share");
+  const keys = [
+    `${eventId}:buyer:${userId}`,
+    ...seats.map((s) => `${eventId}:seat:${s}`),
+  ];
+  // Sort the actual 64-bit lock IDs so even a hash collision can only cause
+  // extra waiting. An overlapping cart always locks in the same order.
+  await tx.execute(sql`
+    select pg_advisory_xact_lock(k)
+    from (
+      select distinct hashtextextended(resource, 0) as k
+      from unnest(array[${sql.join(
+        keys.map((k) => sql`${k}`),
+        sql`,`,
+      )}]::text[]) as resources(resource)
+      order by k
+    ) ordered_keys
+  `);
+  // Availability and expiry must be checked in a *subsequent* READ COMMITTED
+  // statement, which sees any transaction we waited for.
+  return blocks;
 }
 
 export async function getSeats(
@@ -154,17 +183,23 @@ export async function reserve(
   const seats = seatIds.slice().sort();
   return db.transaction(
     async (tx) => {
-      const blocks = await lock(tx, eventId);
-      const [retry] = await tx
+      const blocks = await lockCart(tx, eventId, userId, seats);
+      const claims = await tx
         .select()
         .from(holds)
         .where(
           and(
             eq(holds.eventId, eventId),
-            eq(holds.owner, userId),
-            eq(holds.key, key),
+            or(
+              and(eq(holds.owner, userId), eq(holds.key, key)),
+              and(
+                active,
+                or(eq(holds.owner, userId), arrayOverlaps(holds.seats, seats)),
+              ),
+            ),
           ),
         );
+      const retry = claims.find((h) => h.owner === userId && h.key === key);
       if (retry) {
         if (JSON.stringify(seats) !== JSON.stringify(retry.seats))
           throw new InventoryError(
@@ -172,21 +207,6 @@ export async function reserve(
           );
         return asHold(retry);
       }
-      const chosen = expand(blocks).filter((s) => seats.includes(s.id));
-      if (chosen.length !== seats.length)
-        throw new InventoryError(
-          "Venue layout changed. Please reselect seats.",
-        );
-      const claims = await tx
-        .select({ owner: holds.owner })
-        .from(holds)
-        .where(
-          and(
-            eq(holds.eventId, eventId),
-            active,
-            or(eq(holds.owner, userId), arrayOverlaps(holds.seats, seats)),
-          ),
-        );
       if (claims.some((h) => h.owner === userId))
         throw new InventoryError("Release your current reservation first.");
       const unavailable = "Seat unavailable. Please choose again.";
@@ -202,6 +222,11 @@ export async function reserve(
         )
         .limit(1);
       if (sold) throw new InventoryError(unavailable);
+      const chosen = expand(blocks).filter((s) => seats.includes(s.id));
+      if (chosen.length !== seats.length)
+        throw new InventoryError(
+          "Venue layout changed. Please reselect seats.",
+        );
       const [row] = await tx
         .insert(holds)
         .values({
@@ -221,11 +246,11 @@ export async function reserve(
 
 async function lockedHold(tx: Tx, id: string, userId: string) {
   const [record] = await tx
-    .select({ eventId: holds.eventId })
+    .select({ eventId: holds.eventId, seats: holds.seats })
     .from(holds)
     .where(and(eq(holds.id, id), eq(holds.owner, userId)));
   if (!record) throw new InventoryError("Reservation not found.");
-  const blocks = await lock(tx, record.eventId);
+  const blocks = await lockCart(tx, record.eventId, userId, record.seats);
   const [row] = await tx
     .select({ hold: holds, valid: sql<boolean>`${active}` })
     .from(holds)
@@ -279,22 +304,19 @@ export async function fulfill(
       const seats = expand(blocks).filter((s) => hold.seats.includes(s.id));
       if (seats.length !== hold.seats.length) throw new InventoryError(expired);
       await tx.update(holds).set({ status: "paid" }).where(eq(holds.id, id));
-      await tx.insert(sales).values(
-        seats.map((seat) => ({
-          eventId: hold.eventId,
-          seat: { ...seat, status: "sold" as const },
-          holdId: id,
-          owner: userId,
-        })),
-      );
+      const issued = await tx
+        .insert(sales)
+        .values(
+          seats.map((seat) => ({
+            eventId: hold.eventId,
+            seat: { ...seat, status: "sold" as const },
+            holdId: id,
+            owner: userId,
+          })),
+        )
+        .returning();
       await signal(tx, hold.eventId);
-      return (
-        await tx
-          .select()
-          .from(sales)
-          .where(eq(sales.holdId, id))
-          .orderBy(sales.id)
-      ).map(asTicket);
+      return issued.sort((a, b) => a.id.localeCompare(b.id)).map(asTicket);
     },
     { isolationLevel: "read committed" },
   );
@@ -356,7 +378,7 @@ export async function saveLayout(eventId: string, newBlocks: Block[]) {
   );
   await db.transaction(
     async (tx) => {
-      await lock(tx, eventId);
+      await lockLayout(tx, eventId, "update");
       const pending = await tx
         .select({ id: holds.id })
         .from(holds)

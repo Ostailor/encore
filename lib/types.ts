@@ -53,3 +53,10 @@ export type Stats = {
   held: number;
   blocks: Block[];
 };
+export type Listing = {
+  price: number;
+  capacity: number;
+  available: number;
+  tiers: { price: number; available: number }[];
+  expiresAt?: string;
+};

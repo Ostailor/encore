@@ -1,0 +1,1369 @@
+{
+  "generatedAt": "2026-12-22T00:57:19.158Z",
+  "environment": {
+    "node": "v24.22.1",
+    "postgres": "17.11 (Homebrew)",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M4 Pro",
+    "pool": 12,
+    "capacity": 288,
+    "smoke": false
+  },
+  "scenarios": [
+    {
+      "kind": "hot",
+      "buyers": 25,
+      "winners": 1,
+      "conflicts": 24,
+      "tickets": 1,
+      "duplicates": 0,
+      "holds": 1,
+      "requests": 26,
+      "peakInFlight": 25,
+      "firstResponseMs": 16.24,
+      "lastSentMs": 1,
+      "elapsedMs": 35.65,
+      "buyersPerSecond": 701.33,
+      "p50Ms": 27.37,
+      "p95Ms": 33.45,
+      "p99Ms": 35.65,
+      "maxMs": 35.65,
+      "timeline": [
+        {
+          "ms": 0,
+          "winners": 0,
+          "conflicts": 0,
+          "tickets": 0
+        },
+        {
+          "ms": 25.61,
+          "winners": 0,
+          "conflicts": 10,
+          "tickets": 0
+        },
+        {
+          "ms": 35.65,
+          "winners": 1,
+          "conflicts": 24,
+          "tickets": 1
+        }
+      ]
+    },
+    {
+      "kind": "hot",
+      "buyers": 100,
+      "winners": 1,
+      "conflicts": 99,
+      "tickets": 1,
+      "duplicates": 0,
+      "holds": 1,
+      "requests": 101,
+      "peakInFlight": 100,
+      "firstResponseMs": 22.37,
+      "lastSentMs": 2.44,
+      "elapsedMs": 78.51,
+      "buyersPerSecond": 1273.7,
+      "p50Ms": 53.44,
+      "p95Ms": 75.59,
+      "p99Ms": 76.82,
+      "maxMs": 78.51,
+      "timeline": [
+        {
+          "ms": 0,
+          "winners": 0,
+          "conflicts": 0,
+          "tickets": 0
+        },
+        {
+          "ms": 25.62,
+          "winners": 0,
+          "conflicts": 4,
+          "tickets": 0
+        },
+        {
+          "ms": 50.92,
+          "winners": 0,
+          "conflicts": 45,
+          "tickets": 0
+        },
+        {
+          "ms": 76.22,
+          "winners": 0,
+          "conflicts": 97,
+          "tickets": 0
+        },
+        {
+          "ms": 78.51,
+          "winners": 1,
+          "conflicts": 99,
+          "tickets": 1
+        }
+      ]
+    },
+    {
+      "kind": "hot",
+      "buyers": 250,
+      "winners": 1,
+      "conflicts": 249,
+      "tickets": 1,
+      "duplicates": 0,
+      "holds": 1,
+      "requests": 251,
+      "peakInFlight": 250,
+      "firstResponseMs": 48.93,
+      "lastSentMs": 5.99,
+      "elapsedMs": 161.69,
+      "buyersPerSecond": 1546.18,
+      "p50Ms": 113.43,
+      "p95Ms": 156.73,
+      "p99Ms": 159.63,
+      "maxMs": 161.69,
+      "timeline": [
+        {
+          "ms": 0,
+          "winners": 0,
+          "conflicts": 0,
+          "tickets": 0
+        },
+        {
+          "ms": 49.93,
+          "winners": 0,
+          "conflicts": 1,
+          "tickets": 0
+        },
+        {
+          "ms": 75.18,
+          "winners": 0,
+          "conflicts": 35,
+          "tickets": 0
+        },
+        {
+          "ms": 100.21,
+          "winners": 0,
+          "conflicts": 97,
+          "tickets": 0
+        },
+        {
+          "ms": 127.28,
+          "winners": 0,
+          "conflicts": 157,
+          "tickets": 0
+        },
+        {
+          "ms": 152.46,
+          "winners": 0,
+          "conflicts": 226,
+          "tickets": 0
+        },
+        {
+          "ms": 161.69,
+          "winners": 1,
+          "conflicts": 249,
+          "tickets": 1
+        }
+      ]
+    },
+    {
+      "kind": "hot",
+      "buyers": 500,
+      "winners": 1,
+      "conflicts": 499,
+      "tickets": 1,
+      "duplicates": 0,
+      "holds": 1,
+      "requests": 501,
+      "peakInFlight": 500,
+      "firstResponseMs": 84.01,
+      "lastSentMs": 11.73,
+      "elapsedMs": 285.63,
+      "buyersPerSecond": 1750.49,
+      "p50Ms": 184.16,
+      "p95Ms": 276.78,
+      "p99Ms": 283.44,
+      "maxMs": 285.63,
+      "timeline": [
+        {
+          "ms": 0,
+          "winners": 0,
+          "conflicts": 0,
+          "tickets": 0
+        },
+        {
+          "ms": 85.05,
+          "winners": 0,
+          "conflicts": 1,
+          "tickets": 0
+        },
+        {
+          "ms": 110.18,
+          "winners": 0,
+          "conflicts": 59,
+          "tickets": 0
+        },
+        {
+          "ms": 135.34,
+          "winners": 0,
+          "conflicts": 127,
+          "tickets": 0
+        },
+        {
+          "ms": 160.76,
+          "winners": 0,
+          "conflicts": 189,
+          "tickets": 0
+        },
+        {
+          "ms": 185.84,
+          "winners": 0,
+          "conflicts": 255,
+          "tickets": 0
+        },
+        {
+          "ms": 211.41,
+          "winners": 0,
+          "conflicts": 320,
+          "tickets": 0
+        },
+        {
+          "ms": 236.82,
+          "winners": 0,
+          "conflicts": 366,
+          "tickets": 0
+        },
+        {
+          "ms": 262.13,
+          "winners": 0,
+          "conflicts": 426,
+          "tickets": 0
+        },
+        {
+          "ms": 285.63,
+          "winners": 1,
+          "conflicts": 499,
+          "tickets": 1
+        }
+      ]
+    },
+    {
+      "kind": "hot",
+      "buyers": 1000,
+      "winners": 1,
+      "conflicts": 999,
+      "tickets": 1,
+      "duplicates": 0,
+      "holds": 1,
+      "requests": 1001,
+      "peakInFlight": 1000,
+      "firstResponseMs": 159.56,
+      "lastSentMs": 22.53,
+      "elapsedMs": 612.56,
+      "buyersPerSecond": 1632.49,
+      "p50Ms": 392.23,
+      "p95Ms": 593.34,
+      "p99Ms": 608.83,
+      "maxMs": 612.56,
+      "timeline": [
+        {
+          "ms": 0,
+          "winners": 0,
+          "conflicts": 0,
+          "tickets": 0
+        },
+        {
+          "ms": 159.84,
+          "winners": 0,
+          "conflicts": 1,
+          "tickets": 0
+        },
+        {
+          "ms": 185.16,
+          "winners": 0,
+          "conflicts": 39,
+          "tickets": 0
+        },
+        {
+          "ms": 210.23,
+          "winners": 0,
+          "conflicts": 73,
+          "tickets": 0
+        },
+        {
+          "ms": 235.61,
+          "winners": 0,
+          "conflicts": 127,
+          "tickets": 0
+        },
+        {
+          "ms": 260.98,
+          "winners": 0,
+          "conflicts": 188,
+          "tickets": 0
+        },
+        {
+          "ms": 286.48,
+          "winners": 0,
+          "conflicts": 234,
+          "tickets": 0
+        },
+        {
+          "ms": 311.85,
+          "winners": 0,
+          "conflicts": 284,
+          "tickets": 0
+        },
+        {
+          "ms": 336.91,
+          "winners": 0,
+          "conflicts": 347,
+          "tickets": 0
+        },
+        {
+          "ms": 361.98,
+          "winners": 0,
+          "conflicts": 417,
+          "tickets": 0
+        },
+        {
+          "ms": 388.57,
+          "winners": 0,
+          "conflicts": 490,
+          "tickets": 0
+        },
+        {
+          "ms": 413.91,
+          "winners": 0,
+          "conflicts": 562,
+          "tickets": 0
+        },
+        {
+          "ms": 439.16,
+          "winners": 0,
+          "conflicts": 632,
+          "tickets": 0
+        },
+        {
+          "ms": 464.38,
+          "winners": 0,
+          "conflicts": 675,
+          "tickets": 0
+        },
+        {
+          "ms": 490.19,
+          "winners": 0,
+          "conflicts": 713,
+          "tickets": 0
+        },
+        {
+          "ms": 515.37,
+          "winners": 0,
+          "conflicts": 741,
+          "tickets": 0
+        },
+        {
+          "ms": 540.54,
+          "winners": 0,
+          "conflicts": 800,
+          "tickets": 0
+        },
+        {
+          "ms": 565.61,
+          "winners": 0,
+          "conflicts": 871,
+          "tickets": 0
+        },
+        {
+          "ms": 590.88,
+          "winners": 0,
+          "conflicts": 945,
+          "tickets": 0
+        },
+        {
+          "ms": 612.56,
+          "winners": 1,
+          "conflicts": 999,
+          "tickets": 1
+        }
+      ]
+    },
+    {
+      "kind": "overlap",
+      "buyers": 1000,
+      "winners": 96,
+      "conflicts": 904,
+      "tickets": 192,
+      "duplicates": 0,
+      "holds": 96,
+      "requests": 1096,
+      "peakInFlight": 1000,
+      "firstResponseMs": 155.55,
+      "lastSentMs": 20.43,
+      "elapsedMs": 482.47,
+      "buyersPerSecond": 2072.65,
+      "p50Ms": 340.93,
+      "p95Ms": 463.93,
+      "p99Ms": 480.56,
+      "maxMs": 482.47,
+      "timeline": [
+        {
+          "ms": 0,
+          "winners": 0,
+          "conflicts": 0,
+          "tickets": 0
+        },
+        {
+          "ms": 217.26,
+          "winners": 0,
+          "conflicts": 1,
+          "tickets": 0
+        },
+        {
+          "ms": 242.42,
+          "winners": 0,
+          "conflicts": 102,
+          "tickets": 0
+        },
+        {
+          "ms": 267.47,
+          "winners": 0,
+          "conflicts": 216,
+          "tickets": 0
+        },
+        {
+          "ms": 292.93,
+          "winners": 0,
+          "conflicts": 314,
+          "tickets": 0
+        },
+        {
+          "ms": 318.1,
+          "winners": 0,
+          "conflicts": 402,
+          "tickets": 0
+        },
+        {
+          "ms": 343.24,
+          "winners": 0,
+          "conflicts": 512,
+          "tickets": 0
+        },
+        {
+          "ms": 368.26,
+          "winners": 0,
+          "conflicts": 619,
+          "tickets": 0
+        },
+        {
+          "ms": 393.66,
+          "winners": 0,
+          "conflicts": 736,
+          "tickets": 0
+        },
+        {
+          "ms": 418.66,
+          "winners": 0,
+          "conflicts": 844,
+          "tickets": 0
+        },
+        {
+          "ms": 443.75,
+          "winners": 13,
+          "conflicts": 904,
+          "tickets": 26
+        },
+        {
+          "ms": 468.82,
+          "winners": 58,
+          "conflicts": 904,
+          "tickets": 116
+        },
+        {
+          "ms": 482.47,
+          "winners": 96,
+          "conflicts": 904,
+          "tickets": 192
+        }
+      ]
+    },
+    {
+      "kind": "sellout",
+      "buyers": 1000,
+      "winners": 288,
+      "conflicts": 712,
+      "tickets": 288,
+      "duplicates": 0,
+      "holds": 288,
+      "requests": 1288,
+      "peakInFlight": 1000,
+      "firstResponseMs": 142.77,
+      "lastSentMs": 18.83,
+      "elapsedMs": 588.18,
+      "buyersPerSecond": 1700.15,
+      "p50Ms": 428.81,
+      "p95Ms": 570.54,
+      "p99Ms": 585.21,
+      "maxMs": 588.18,
+      "timeline": [
+        {
+          "ms": 0,
+          "winners": 0,
+          "conflicts": 0,
+          "tickets": 0
+        },
+        {
+          "ms": 309.8,
+          "winners": 0,
+          "conflicts": 1,
+          "tickets": 0
+        },
+        {
+          "ms": 334.86,
+          "winners": 0,
+          "conflicts": 79,
+          "tickets": 0
+        },
+        {
+          "ms": 361.13,
+          "winners": 0,
+          "conflicts": 183,
+          "tickets": 0
+        },
+        {
+          "ms": 386.31,
+          "winners": 0,
+          "conflicts": 302,
+          "tickets": 0
+        },
+        {
+          "ms": 411.41,
+          "winners": 0,
+          "conflicts": 417,
+          "tickets": 0
+        },
+        {
+          "ms": 436.51,
+          "winners": 0,
+          "conflicts": 536,
+          "tickets": 0
+        },
+        {
+          "ms": 462,
+          "winners": 0,
+          "conflicts": 659,
+          "tickets": 0
+        },
+        {
+          "ms": 487.02,
+          "winners": 36,
+          "conflicts": 712,
+          "tickets": 36
+        },
+        {
+          "ms": 512.3,
+          "winners": 100,
+          "conflicts": 712,
+          "tickets": 100
+        },
+        {
+          "ms": 537.31,
+          "winners": 157,
+          "conflicts": 712,
+          "tickets": 157
+        },
+        {
+          "ms": 562.59,
+          "winners": 216,
+          "conflicts": 712,
+          "tickets": 216
+        },
+        {
+          "ms": 587.78,
+          "winners": 285,
+          "conflicts": 712,
+          "tickets": 285
+        },
+        {
+          "ms": 588.18,
+          "winners": 288,
+          "conflicts": 712,
+          "tickets": 288
+        }
+      ]
+    }
+  ],
+  "replays": {
+    "attempts": 100,
+    "tickets": 1,
+    "duplicates": 0,
+    "holds": 1
+  },
+  "scans": {
+    "attempts": 100,
+    "admitted": 1,
+    "rejected": 99
+  },
+  "comparison": {
+    "trials": [
+      {
+        "pair": 1,
+        "build": "baseline",
+        "scenarios": [
+          {
+            "kind": "hot",
+            "buyers": 25,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 25,
+            "p95Ms": 42.1,
+            "elapsedMs": 45.11
+          },
+          {
+            "kind": "hot",
+            "buyers": 100,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 100,
+            "p95Ms": 86.71,
+            "elapsedMs": 90.52
+          },
+          {
+            "kind": "hot",
+            "buyers": 250,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 250,
+            "p95Ms": 165.02,
+            "elapsedMs": 171.61
+          },
+          {
+            "kind": "hot",
+            "buyers": 500,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 500,
+            "p95Ms": 317.75,
+            "elapsedMs": 331.63
+          },
+          {
+            "kind": "hot",
+            "buyers": 1000,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 630.53,
+            "elapsedMs": 657.2
+          },
+          {
+            "kind": "overlap",
+            "buyers": 1000,
+            "winners": 96,
+            "tickets": 192,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 752.32,
+            "elapsedMs": 791.6
+          },
+          {
+            "kind": "sellout",
+            "buyers": 1000,
+            "winners": 288,
+            "tickets": 288,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 1109.63,
+            "elapsedMs": 1146.68
+          }
+        ]
+      },
+      {
+        "pair": 1,
+        "build": "current",
+        "scenarios": [
+          {
+            "kind": "hot",
+            "buyers": 25,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 25,
+            "p95Ms": 33.45,
+            "elapsedMs": 35.65
+          },
+          {
+            "kind": "hot",
+            "buyers": 100,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 100,
+            "p95Ms": 75.59,
+            "elapsedMs": 78.51
+          },
+          {
+            "kind": "hot",
+            "buyers": 250,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 250,
+            "p95Ms": 156.73,
+            "elapsedMs": 161.69
+          },
+          {
+            "kind": "hot",
+            "buyers": 500,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 500,
+            "p95Ms": 276.78,
+            "elapsedMs": 285.63
+          },
+          {
+            "kind": "hot",
+            "buyers": 1000,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 593.34,
+            "elapsedMs": 612.56
+          },
+          {
+            "kind": "overlap",
+            "buyers": 1000,
+            "winners": 96,
+            "tickets": 192,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 463.93,
+            "elapsedMs": 482.47
+          },
+          {
+            "kind": "sellout",
+            "buyers": 1000,
+            "winners": 288,
+            "tickets": 288,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 570.54,
+            "elapsedMs": 588.18
+          }
+        ]
+      },
+      {
+        "pair": 2,
+        "build": "baseline",
+        "scenarios": [
+          {
+            "kind": "hot",
+            "buyers": 25,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 25,
+            "p95Ms": 39.85,
+            "elapsedMs": 42.35
+          },
+          {
+            "kind": "hot",
+            "buyers": 100,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 100,
+            "p95Ms": 84.67,
+            "elapsedMs": 88.32
+          },
+          {
+            "kind": "hot",
+            "buyers": 250,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 250,
+            "p95Ms": 159.68,
+            "elapsedMs": 167.14
+          },
+          {
+            "kind": "hot",
+            "buyers": 500,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 500,
+            "p95Ms": 346.11,
+            "elapsedMs": 357.52
+          },
+          {
+            "kind": "hot",
+            "buyers": 1000,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 615.2,
+            "elapsedMs": 648.09
+          },
+          {
+            "kind": "overlap",
+            "buyers": 1000,
+            "winners": 96,
+            "tickets": 192,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 821.84,
+            "elapsedMs": 859.92
+          },
+          {
+            "kind": "sellout",
+            "buyers": 1000,
+            "winners": 288,
+            "tickets": 288,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 1008.9,
+            "elapsedMs": 1041.64
+          }
+        ]
+      },
+      {
+        "pair": 2,
+        "build": "current",
+        "scenarios": [
+          {
+            "kind": "hot",
+            "buyers": 25,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 25,
+            "p95Ms": 37.61,
+            "elapsedMs": 42.41
+          },
+          {
+            "kind": "hot",
+            "buyers": 100,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 100,
+            "p95Ms": 74.01,
+            "elapsedMs": 77.4
+          },
+          {
+            "kind": "hot",
+            "buyers": 250,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 250,
+            "p95Ms": 140.43,
+            "elapsedMs": 145.48
+          },
+          {
+            "kind": "hot",
+            "buyers": 500,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 500,
+            "p95Ms": 262.49,
+            "elapsedMs": 271.25
+          },
+          {
+            "kind": "hot",
+            "buyers": 1000,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 487.68,
+            "elapsedMs": 510.32
+          },
+          {
+            "kind": "overlap",
+            "buyers": 1000,
+            "winners": 96,
+            "tickets": 192,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 430.63,
+            "elapsedMs": 448.15
+          },
+          {
+            "kind": "sellout",
+            "buyers": 1000,
+            "winners": 288,
+            "tickets": 288,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 533.78,
+            "elapsedMs": 551.65
+          }
+        ]
+      },
+      {
+        "pair": 3,
+        "build": "baseline",
+        "scenarios": [
+          {
+            "kind": "hot",
+            "buyers": 25,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 25,
+            "p95Ms": 37.29,
+            "elapsedMs": 39.93
+          },
+          {
+            "kind": "hot",
+            "buyers": 100,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 100,
+            "p95Ms": 82.89,
+            "elapsedMs": 86.88
+          },
+          {
+            "kind": "hot",
+            "buyers": 250,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 250,
+            "p95Ms": 156.14,
+            "elapsedMs": 163.42
+          },
+          {
+            "kind": "hot",
+            "buyers": 500,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 500,
+            "p95Ms": 307.57,
+            "elapsedMs": 319.73
+          },
+          {
+            "kind": "hot",
+            "buyers": 1000,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 571.7,
+            "elapsedMs": 591.15
+          },
+          {
+            "kind": "overlap",
+            "buyers": 1000,
+            "winners": 96,
+            "tickets": 192,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 639.2,
+            "elapsedMs": 672.52
+          },
+          {
+            "kind": "sellout",
+            "buyers": 1000,
+            "winners": 288,
+            "tickets": 288,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 920.91,
+            "elapsedMs": 952.32
+          }
+        ]
+      },
+      {
+        "pair": 3,
+        "build": "current",
+        "scenarios": [
+          {
+            "kind": "hot",
+            "buyers": 25,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 25,
+            "p95Ms": 35.28,
+            "elapsedMs": 37.62
+          },
+          {
+            "kind": "hot",
+            "buyers": 100,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 100,
+            "p95Ms": 75.23,
+            "elapsedMs": 78.53
+          },
+          {
+            "kind": "hot",
+            "buyers": 250,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 250,
+            "p95Ms": 140.12,
+            "elapsedMs": 144.23
+          },
+          {
+            "kind": "hot",
+            "buyers": 500,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 500,
+            "p95Ms": 235.89,
+            "elapsedMs": 244.91
+          },
+          {
+            "kind": "hot",
+            "buyers": 1000,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 451.4,
+            "elapsedMs": 467.9
+          },
+          {
+            "kind": "overlap",
+            "buyers": 1000,
+            "winners": 96,
+            "tickets": 192,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 419.53,
+            "elapsedMs": 437.15
+          },
+          {
+            "kind": "sellout",
+            "buyers": 1000,
+            "winners": 288,
+            "tickets": 288,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 526.48,
+            "elapsedMs": 543.21
+          }
+        ]
+      },
+      {
+        "pair": 4,
+        "build": "baseline",
+        "scenarios": [
+          {
+            "kind": "hot",
+            "buyers": 25,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 25,
+            "p95Ms": 37.18,
+            "elapsedMs": 39.56
+          },
+          {
+            "kind": "hot",
+            "buyers": 100,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 100,
+            "p95Ms": 75.35,
+            "elapsedMs": 79.42
+          },
+          {
+            "kind": "hot",
+            "buyers": 250,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 250,
+            "p95Ms": 150.9,
+            "elapsedMs": 157.21
+          },
+          {
+            "kind": "hot",
+            "buyers": 500,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 500,
+            "p95Ms": 282.34,
+            "elapsedMs": 293.14
+          },
+          {
+            "kind": "hot",
+            "buyers": 1000,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 537.19,
+            "elapsedMs": 559.25
+          },
+          {
+            "kind": "overlap",
+            "buyers": 1000,
+            "winners": 96,
+            "tickets": 192,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 649.45,
+            "elapsedMs": 683.24
+          },
+          {
+            "kind": "sellout",
+            "buyers": 1000,
+            "winners": 288,
+            "tickets": 288,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 902.83,
+            "elapsedMs": 949.16
+          }
+        ]
+      },
+      {
+        "pair": 4,
+        "build": "current",
+        "scenarios": [
+          {
+            "kind": "hot",
+            "buyers": 25,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 25,
+            "p95Ms": 30.04,
+            "elapsedMs": 32.37
+          },
+          {
+            "kind": "hot",
+            "buyers": 100,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 100,
+            "p95Ms": 64.32,
+            "elapsedMs": 67.04
+          },
+          {
+            "kind": "hot",
+            "buyers": 250,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 250,
+            "p95Ms": 131.36,
+            "elapsedMs": 136.17
+          },
+          {
+            "kind": "hot",
+            "buyers": 500,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 500,
+            "p95Ms": 237.69,
+            "elapsedMs": 245.1
+          },
+          {
+            "kind": "hot",
+            "buyers": 1000,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 438.88,
+            "elapsedMs": 455.12
+          },
+          {
+            "kind": "overlap",
+            "buyers": 1000,
+            "winners": 96,
+            "tickets": 192,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 418.7,
+            "elapsedMs": 437.02
+          },
+          {
+            "kind": "sellout",
+            "buyers": 1000,
+            "winners": 288,
+            "tickets": 288,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 539.61,
+            "elapsedMs": 555.27
+          }
+        ]
+      },
+      {
+        "pair": 5,
+        "build": "baseline",
+        "scenarios": [
+          {
+            "kind": "hot",
+            "buyers": 25,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 25,
+            "p95Ms": 42.18,
+            "elapsedMs": 44.77
+          },
+          {
+            "kind": "hot",
+            "buyers": 100,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 100,
+            "p95Ms": 76.66,
+            "elapsedMs": 80.46
+          },
+          {
+            "kind": "hot",
+            "buyers": 250,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 250,
+            "p95Ms": 155.55,
+            "elapsedMs": 161.48
+          },
+          {
+            "kind": "hot",
+            "buyers": 500,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 500,
+            "p95Ms": 286.8,
+            "elapsedMs": 298.18
+          },
+          {
+            "kind": "hot",
+            "buyers": 1000,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 530.69,
+            "elapsedMs": 553.67
+          },
+          {
+            "kind": "overlap",
+            "buyers": 1000,
+            "winners": 96,
+            "tickets": 192,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 689.91,
+            "elapsedMs": 724.71
+          },
+          {
+            "kind": "sellout",
+            "buyers": 1000,
+            "winners": 288,
+            "tickets": 288,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 894.22,
+            "elapsedMs": 927.9
+          }
+        ]
+      },
+      {
+        "pair": 5,
+        "build": "current",
+        "scenarios": [
+          {
+            "kind": "hot",
+            "buyers": 25,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 25,
+            "p95Ms": 32.86,
+            "elapsedMs": 35.19
+          },
+          {
+            "kind": "hot",
+            "buyers": 100,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 100,
+            "p95Ms": 65.41,
+            "elapsedMs": 68.53
+          },
+          {
+            "kind": "hot",
+            "buyers": 250,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 250,
+            "p95Ms": 142.37,
+            "elapsedMs": 148.25
+          },
+          {
+            "kind": "hot",
+            "buyers": 500,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 500,
+            "p95Ms": 252.93,
+            "elapsedMs": 262.07
+          },
+          {
+            "kind": "hot",
+            "buyers": 1000,
+            "winners": 1,
+            "tickets": 1,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 461.37,
+            "elapsedMs": 478.11
+          },
+          {
+            "kind": "overlap",
+            "buyers": 1000,
+            "winners": 96,
+            "tickets": 192,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 426.69,
+            "elapsedMs": 445.27
+          },
+          {
+            "kind": "sellout",
+            "buyers": 1000,
+            "winners": 288,
+            "tickets": 288,
+            "duplicates": 0,
+            "peakInFlight": 1000,
+            "p95Ms": 558.19,
+            "elapsedMs": 579.6
+          }
+        ]
+      }
+    ]
+  }
+}
